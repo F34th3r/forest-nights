@@ -57,8 +57,8 @@ function humanVis(e) {
 }
 function makeVis(e) {
   switch (e.t) {
-    case 'wolf': return glbVis('wolf', 1.05, CANIDS);
-    case 'alpha': return glbVis('wolf', 1.42, CANIDS, (m) => { m.color.multiplyScalar(0.42); });
+    case 'wolf': return glbVis('wolf', 1.55, CANIDS);
+    case 'alpha': return glbVis('wolf', 2.0, CANIDS, (m) => { m.color.multiplyScalar(0.42); });
     case 'bear': return glbVis('bear', 4.3, { idle: 'Idle', walk: 'Walk', run: 'Run' });
     case 'stalker': {
       const v = glbVis('stalker', 5.6, { idle: 'Idle', walk: 'Walk', run: 'Run' }, (m) => { m.color.multiplyScalar(0.62); });
@@ -76,7 +76,7 @@ function hpBar(e) {
   bg.scale.set(4.2, 0.55, 1); fg.scale.set(4, 0.38, 1); fg.position.z = 0.01; g.add(bg, fg); g.renderOrder = 15; bg.renderOrder = 15; fg.renderOrder = 16;
   g.visible = false; g.userData.fg = fg; return g;
 }
-const HEIGHT = { wolf: 3.4, alpha: 4.4, bear: 6.6, stalker: 11, bunny: 3.6, juggernaut: 8 };
+const HEIGHT = { wolf: 5, alpha: 6.3, bear: 6.6, stalker: 11, bunny: 3.6, juggernaut: 8 };
 
 export function spawnVis(e) {
   e.vis = makeVis(e); e.vis.root.position.set(e.x, 0, e.z); e.vis.root.rotation.y = e.ry || 0;
@@ -115,7 +115,7 @@ export function updateEntVisuals(dt, cam) {
     } else if (v.av) {
       const moving = st === ST.WALK || st === ST.RUN || st === ST.FLEE;
       v.av.update(dt, { speed: moving ? (st === ST.WALK ? 9 : 17) : 0, onGround: true, down: st === ST.DEAD, sit: e.sit });
-      if (st === ST.ATTACK && e.animT < 0.05 && v.av.swingT < 0) v.av.swing(e.t === 'crossbow_cultist' ? 'shoot' : 'slash', 0.45);
+      if (st === ST.ATTACK && e.animT < 0.05 && v.av.swingT < 0) v.av.swing(e.t === 'crossbow_cultist' ? 'shoot' : 'slash', 0.5);
     } else if (v.hop) {
       v.t += dt * (st === ST.FLEE ? 13 : st === ST.WALK ? 8 : 0);
       v.hop.position.y = Math.abs(Math.sin(v.t)) * (st === ST.FLEE ? 1.2 : 0.6); v.hop.rotation.x = Math.sin(v.t * 2) * 0.12;
@@ -161,9 +161,8 @@ function move(e, tx, tz, speed, dt, r) {
   let dx = tx - e.x, dz = tz - e.z; const d = Math.hypot(dx, dz); if (d < 0.05) return 0;
   dx /= d; dz /= d;
   if (e.stuck > 0.5) { const s = e.sideDir || (e.sideDir = Math.random() < 0.5 ? 1 : -1); const ox = dx; dx = dx * 0.25 - dz * s; dz = dz * 0.25 + ox * s; if (e.stuck > 1.5) { e.stuck = 0; e.sideDir = 0; } }
-  const step = Math.min(d, speed * dt), px = e.x, pz = e.z;
-  e.x += dx * step; e.z += dz * step;
-  phys.resolve(e, r, 0, 5);
+  const step = Math.min(d, speed * dt), px = e.x, pz = e.z, n = Math.max(1, Math.ceil(step / 0.6));
+  for (let i = 0; i < n; i++) { e.x += dx * step / n; e.z += dz * step / n; phys.resolve(e, r, 0, 5); }
   const lim = W.fogR - 4, rr = Math.hypot(e.x, e.z); if (rr > lim) { e.x *= lim / rr; e.z *= lim / rr; }
   const moved = Math.hypot(e.x - px, e.z - pz);
   if (moved < step * 0.35) e.stuck += dt; else if (e.stuck < 0.5) e.stuck = Math.max(0, e.stuck - dt * 2);
@@ -171,10 +170,10 @@ function move(e, tx, tz, speed, dt, r) {
   e.ry += angDiff(e.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 10);
   return moved;
 }
-function wander(e, dt, speed, range = 26) {
+function wander(e, dt, speed, range = 26, r = 1.2) {
   e.wanderT -= dt;
   if (e.wanderT <= 0) { e.wanderT = 2 + Math.random() * 4; if (Math.random() < 0.6) { const a = Math.random() * TAU, r = Math.random() * range; e.wx = e.home.x + Math.cos(a) * r; e.wz = e.home.z + Math.sin(a) * r; } else e.wx = null; }
-  if (e.wx != null && dist(e.x, e.z, e.wx, e.wz) > 1.5) { move(e, e.wx, e.wz, speed, dt, 1.2); e.st = ST.WALK; } else e.st = ST.IDLE;
+  if (e.wx != null && dist(e.x, e.z, e.wx, e.wz) > 1.5) { const m = move(e, e.wx, e.wz, speed, dt, r); e.st = ST.WALK; if (e.stuck > 0.6) { e.wx = null; e.stuck = 0; } } else e.st = ST.IDLE;
 }
 
 export function hostUpdateEnts(dt) {
@@ -183,14 +182,13 @@ export function hostUpdateEnts(dt) {
     if (!e.home) { e.home = { x: e.x, z: e.z }; e.think = 0; e.atkT = 0; e.stun = 0; e.wanderT = 0; e.stuck = 0; e.fleeT = 0; }
     if (e.st === ST.DEAD) { e.deadT2 = (e.deadT2 || 0) + dt; if (e.deadT2 > 3) emit({ e: 'entGone', id: e.id }); continue; }
     const def = ENEMIES[e.t];
-    if (e.stun > 0) { e.stun -= dt; e.st = ST.STUN; if (e.kx) { e.x += e.kx * dt; e.z += e.kz * dt; e.kx *= 0.86; e.kz *= 0.86; phys.resolve(e, 1.2, 0, 5); } if (e.stun > 0) continue; }
+    if (e.stun > 0) { e.stun -= dt; e.st = ST.STUN; if (e.kx) { const rr = (def && def.r) || 1.2; for (let i = 0; i < 2; i++) { e.x += e.kx * dt * 0.5; e.z += e.kz * dt * 0.5; phys.resolve(e, rr, 0, 5); } e.kx *= 0.86; e.kz *= 0.86; } if (e.stun > 0) continue; }
     e.atkT -= dt;
     if (e.t === 'kid') { kidAI(e, dt); continue; }
     if (e.t === 'trader') { e.st = ST.IDLE; const n = nearestPlayer(e, players, 40); if (n) e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 4); continue; }
-    if (e.t === 'bunny') {
-      const n = nearestPlayer(e, players, 24);
-      if (n) { const a = Math.atan2(e.x - n.p.x, e.z - n.p.z); move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, def.flee, dt, 1); e.st = ST.FLEE; e.home.x = lerp(e.home.x, e.x, dt * 0.2); e.home.z = lerp(e.home.z, e.z, dt * 0.2); }
-      else wander(e, dt, def.speed * 0.5, 30);
+    if (e.t === 'bunny') {   // calm until someone hits it, then it bolts for a while
+      if (e.scared > 0) { e.scared -= dt; const f = e.scaredFrom || e, a = Math.atan2(e.x - f.x, e.z - f.z) + Math.sin(e.id + e.scared * 3) * 0.5; move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, def.flee, dt, def.r); e.st = ST.FLEE; e.home.x = e.x; e.home.z = e.z; }
+      else wander(e, dt, def.speed * 0.45, 30, def.r);
       continue;
     }
     if (e.t === 'stalker') { stalkerAI(e, dt, players, def); continue; }
@@ -209,7 +207,7 @@ export function hostUpdateEnts(dt) {
       e.windup -= dt; e.st = ST.ATTACK;
       if (e.windup <= 0 && tg) {
         if (def.ranged) { bus.emit('hostFx', { k: 'bolt', x: e.x, y: 4.4, z: e.z, tx: e.aimX, ty: 3.5, tz: e.aimZ }); const aim = { x: e.aimX, z: e.aimZ }, id = tg.id, dmg = def.dmg, tt = dist(e.x, e.z, aim.x, aim.z) / 150; later(tt, () => { const p = G.players.get(id); if (p && !p.down && dist(p.x, p.z, aim.x, aim.z) < 4.2 && phys.lineClear(e.x, 4.4, e.z, p.x, 3.5, p.z, 'cage')) hurtPlayer(id, dmg, e.t); }); }
-        else if (dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 1.5 && Math.abs((tg.y || 0)) < 9) hurtPlayer(tg.id, def.dmg, e.t, e.x, e.z);
+        else if (dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 0.5 && Math.abs((tg.y || 0)) < 9 && phys.lineClear(e.x, 2.5, e.z, tg.x, 2.5, tg.z, 'tree')) hurtPlayer(tg.id, def.dmg, e.t, e.x, e.z);
       }
       continue;
     }
@@ -220,13 +218,13 @@ export function hostUpdateEnts(dt) {
         if (d > want + 14) { move(e, tg.x, tg.z, def.speed, dt, def.r); e.st = ST.RUN; }
         else if (d < want - 22) { const a = Math.atan2(e.x - tg.x, e.z - tg.z); move(e, e.x + Math.sin(a) * 10, e.z + Math.cos(a) * 10, def.speed, dt, def.r); e.st = ST.RUN; }
         else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 8); }
-        if (d < def.atkRange && e.atkT <= 0 && phys.lineClear(e.x, 4.4, e.z, tg.x, 3.5, tg.z, 'cage')) { e.atkT = def.atkCd; e.windup = 0.55; e.animT = 0; e.aimX = tg.x + (tg.vx || 0) * 0.25; e.aimZ = tg.z + (tg.vz || 0) * 0.25; emitState(e, ST.ATTACK); }
+        if (d < def.atkRange && e.atkT <= 0 && phys.lineClear(e.x, 4.4, e.z, tg.x, 3.5, tg.z, 'cage')) { e.atkT = def.atkCd; e.windup = def.wind || 0.7; e.animT = 0; e.aimX = tg.x + (tg.vx || 0) * 0.25; e.aimZ = tg.z + (tg.vz || 0) * 0.25; emitState(e, ST.ATTACK); }
       } else if (d > def.atkRange) { move(e, tg.x, tg.z, def.speed, dt, def.r); e.st = ST.RUN; }
-      else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 10); if (e.atkT <= 0) { e.atkT = def.atkCd; e.windup = e.t === 'bear' || e.t === 'juggernaut' ? 0.5 : 0.32; e.animT = 0; emitState(e, ST.ATTACK); } }
+      else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 10); if (e.atkT <= 0) { e.atkT = def.atkCd; e.windup = def.wind || 0.5; e.animT = 0; emitState(e, ST.ATTACK); } }
     } else if (e.raid) {      // raiders march on the camp
-      if (Math.hypot(e.x, e.z) > 22) { move(e, 0, 0, def.speed * 0.8, dt, def.r); e.st = ST.WALK; } else { e.home.x = 0; e.home.z = 0; wander(e, dt, def.speed * 0.5, 30); }
+      if (Math.hypot(e.x, e.z) > 22) { move(e, 0, 0, def.speed * 0.8, dt, def.r); e.st = ST.WALK; } else { e.home.x = 0; e.home.z = 0; wander(e, dt, def.speed * 0.5, 30, def.r); }
     } else if (dist(e.x, e.z, e.home.x, e.home.z) > (e.guard != null ? 30 : 60)) { move(e, e.home.x, e.home.z, def.speed * 0.6, dt, def.r); e.st = ST.WALK; }
-    else wander(e, dt, def.speed * 0.4, e.guard != null ? 16 : 34);
+    else wander(e, dt, def.speed * 0.4, e.guard != null ? 16 : 34, def.r);
     // bear traps
     for (const b of G.builds.values()) if (b.t === 'bear_trap' && !b.sprung && dist(e.x, e.z, b.x, b.z) < 2.6) { b.sprung = true; emit({ e: 'unbuild', id: b.id }); damageEnt(e, 80, null, 0, 0); e.stun = Math.max(e.stun, 3); break; }
   }
@@ -259,9 +257,9 @@ function stalkerAI(e, dt, players, def) {
     if (dot > Math.cos((p.lightAng || 0.42) + 0.08)) { const hungry = !fireLit(); e.stun = Math.max(0.7, (hungry ? 1.2 : 2.6) * Math.pow(0.86, e.resist)); e.resist++; e.fleeT = 5; e.fleeFrom = { x: p.x, z: p.z }; e.immune = e.stun + 7; emitState(e, ST.STUN); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); return; }
   }
   if (e.fleeT > 0) { e.fleeT -= dt; const a = Math.atan2(e.x - e.fleeFrom.x, e.z - e.fleeFrom.z); move(e, e.x + Math.sin(a) * 30, e.z + Math.cos(a) * 30, def.speed * 0.9, dt, def.r); e.st = ST.RUN; return; }
-  if (e.windup > 0) { e.windup -= dt; e.st = ST.ATTACK; if (e.windup <= 0) { const tg = G.players.get(e.tgt); if (tg && !tg.down && dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 2 && !inLight(tg.x, tg.z)) hurtPlayer(tg.id, Math.min(85, def.dmg + G.day * 0.45), 'stalker', e.x, e.z); e.fleeT = 3.2; e.fleeFrom = { x: e.x + Math.sin(e.ry) * 5, z: e.z + Math.cos(e.ry) * 5 }; } return; }
+  if (e.windup > 0) { e.windup -= dt; e.st = ST.ATTACK; if (e.windup <= 0) { const tg = G.players.get(e.tgt); if (tg && !tg.down && dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 2 && !inLight(tg.x, tg.z)) hurtPlayer(tg.id, Math.min(50, def.dmg + G.day * 0.25), 'stalker', e.x, e.z); e.fleeT = 3.2; e.fleeFrom = { x: e.x + Math.sin(e.ry) * 5, z: e.z + Math.cos(e.ry) * 5 }; } return; }
   const n = nearestPlayer(e, players, 1e9, (p) => !inLight(p.x, p.z));
-  const speed = Math.min(40, def.speed + G.day * 0.06) * (fireLit() ? 1 : 1.15);
+  const speed = Math.min(36, def.speed + G.day * 0.05) * (fireLit() ? 1 : 1.12);
   if (n) {
     e.tgt = n.p.id;
     if (n.d > def.atkRange) { // never step into the light
@@ -282,22 +280,23 @@ export function damageEnt(e, dmg, by, kx = 0, kz = 0) {
   if (def.immortal) { emit({ e: 'entHit', id: e.id, hp: e.hp, imm: 1 }); return; }
   e.hp -= dmg;
   if (by) e.tgt = by;
+  if (def.passive) { const pl = by && G.players.get(by); e.scared = 9; e.scaredFrom = pl ? { x: pl.x, z: pl.z } : { x: e.x - kx, z: e.z - kz }; }
   if (e.hp <= 0) {
     e.hp = 0; e.st = ST.DEAD; emit({ e: 'entDie', id: e.id, by });
     dropLoot(e);
-  } else { e.kx = kx * 14; e.kz = kz * 14; e.stun = Math.max(e.stun, def.hp > 250 ? 0.08 : 0.22); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
+  } else { e.kx = kx * 18; e.kz = kz * 18; e.stun = Math.max(e.stun, def.hp > 180 ? 0.15 : 0.35); e.windup = 0; e.atkT = Math.max(e.atkT, 0.7); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
 }
 
 // ------------------------------------------------------------------ population (host)
 let popT = 0;
-function randRing(rmin, rmax) { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r = rmin + Math.random() * (rmax - rmin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z)) continue; let ok = true; for (const p of G.players.values()) if (dist(x, z, p.x, p.z) < 75) ok = false; if (ok) return { x, z }; } return null; }
+function randRing(rmin, rmax) { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r = rmin + Math.random() * (rmax - rmin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z)) continue; const q = { x, z }; if (phys.resolve(q, 3.5, 0, 5)) continue; let ok = true; for (const p of G.players.values()) if (dist(x, z, p.x, p.z) < 75) ok = false; if (ok) return { x, z }; } return null; }
 export function hostPopulation(dt) {
   popT -= dt; if (popT > 0) return; popT = 2.5;
   const fr = W.fogR - 12, lvl = G.fire.level;
   const count = (t, pred) => { let n = 0; for (const e of G.ents.values()) if (e.t === t && e.st !== ST.DEAD && (!pred || pred(e))) n++; return n; };
   const wild = (e) => e.guard == null && !e.raid;
   if (count('bunny') < 5 + lvl * 2) { const p = randRing(40, Math.min(fr, 260)); if (p) spawnEnt('bunny', p.x, p.z); }
-  if (fr > 125 && count('wolf', wild) < 1 + lvl) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }
+  if (fr > 125 && count('wolf', wild) < Math.min(4, lvl)) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }
   if (fr > 275 && count('alpha', wild) < lvl - 2) { const p = randRing(265, fr); if (p) spawnEnt('alpha', p.x, p.z); }
   if (fr > 390 && count('bear', wild) < lvl - 3) { const p = randRing(380, fr); if (p) spawnEnt('bear', p.x, p.z); }
   // guards + camps appear once their part of the forest is revealed

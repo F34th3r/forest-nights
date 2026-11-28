@@ -8,9 +8,9 @@ export const C = {
   // --- time ---
   DAY_LEN: 180, NIGHT_LEN: 90, GOAL_DAY: 99,
   // --- player ---
-  HP: 100, HUNGER: 200, HUNGER_DRAIN: 0.33, STARVE_DPS: 1.5, REGEN: 1.2,
+  HP: 100, HUNGER: 200, HUNGER_DRAIN: 0.33, STARVE_DPS: 1.5, REGEN: 2.2, FREE_REVIVE_HOURS: 5,
   STAMINA: 100, STAMINA_DRAIN: 14, STAMINA_REGEN: 22,
-  REACH: 13, MELEE_ARC: 0.95,
+  REACH: 13, MELEE_ARC: 1.1,
   // --- world ---
   MAP_R: 640,
   FOG_R: [0, 105, 175, 265, 365, 480, 640],       // revealed radius per campfire level
@@ -25,15 +25,15 @@ export const C = {
 // hot: true -> lives in the hotbar; otherwise it is a loose world item that goes into the sack
 export const ITEMS = {
   // ---------------- tools ----------------
-  old_axe:    { name: 'Old Axe', kind: 'tool', hot: 1, dmg: 12, tree: 5, cd: 0.42, range: 7.5, tier: 0 },
-  good_axe:   { name: 'Good Axe', kind: 'tool', hot: 1, dmg: 20, tree: 13, cd: 0.42, range: 7.5, tier: 1 },
-  strong_axe: { name: 'Strong Axe', kind: 'tool', hot: 1, dmg: 32, tree: 65, cd: 0.45, range: 8, tier: 2 },
-  chainsaw:   { name: 'Chainsaw', kind: 'tool', hot: 1, dmg: 9, tree: 9, cd: 0.11, range: 7.5, tier: 3, auto: 1 },
+  old_axe:    { name: 'Old Axe', kind: 'tool', hot: 1, dmg: 17, tree: 5, cd: 0.42, range: 9, tier: 0 },
+  good_axe:   { name: 'Good Axe', kind: 'tool', hot: 1, dmg: 26, tree: 13, cd: 0.42, range: 9, tier: 1 },
+  strong_axe: { name: 'Strong Axe', kind: 'tool', hot: 1, dmg: 40, tree: 65, cd: 0.45, range: 9.5, tier: 2 },
+  chainsaw:   { name: 'Chainsaw', kind: 'tool', hot: 1, dmg: 10, tree: 9, cd: 0.11, range: 9, tier: 3, auto: 1 },
   // ---------------- melee ----------------
-  spear:       { name: 'Spear', kind: 'melee', hot: 1, dmg: 25, cd: 0.5, range: 10.5, tier: 1 },
-  katana:      { name: 'Katana', kind: 'melee', hot: 1, dmg: 25, cd: 0.38, range: 8.5, tier: 2 },
-  morningstar: { name: 'Morningstar', kind: 'melee', hot: 1, dmg: 70, cd: 1.0, range: 8.5, tier: 2 },
-  scythe:      { name: 'Scythe', kind: 'melee', hot: 1, dmg: 60, cd: 0.7, range: 10, tier: 3 },
+  spear:       { name: 'Spear', kind: 'melee', hot: 1, dmg: 30, cd: 0.5, range: 12, tier: 1 },
+  katana:      { name: 'Katana', kind: 'melee', hot: 1, dmg: 28, cd: 0.38, range: 10, tier: 2 },
+  morningstar: { name: 'Morningstar', kind: 'melee', hot: 1, dmg: 75, cd: 0.95, range: 10, tier: 2 },
+  scythe:      { name: 'Scythe', kind: 'melee', hot: 1, dmg: 62, cd: 0.7, range: 11.5, tier: 3 },
   // ---------------- ranged ----------------
   revolver: { name: 'Revolver', kind: 'gun', hot: 1, dmg: 25, cd: 0.7, mag: 6, reload: 3.2, ammo: 'ammo_revolver', range: 220, tier: 1 },
   rifle:    { name: 'Rifle', kind: 'gun', hot: 1, dmg: 60, cd: 0.5, mag: 1, reload: 2.4, ammo: 'ammo_rifle', range: 320, tier: 2 },
@@ -138,14 +138,14 @@ export const RECIPES = [
 export const BEDS = ['old_bed', 'bed', 'good_bed', 'giant_bed'];
 
 export const ENEMIES = {
-  bunny:     { name: 'Bunny', hp: 25, dmg: 0, speed: 14, flee: 22, r: 1.2, drops: [['morsel', 1], ['bunny_foot', 0.35]], passive: 1 },
-  wolf:      { name: 'Wolf', hp: 75, dmg: 20, speed: 23, aggro: 70, atkCd: 1.5, atkRange: 6.5, r: 1.8, drops: [['steak', 1], ['wolf_pelt', 0.3]] },
-  alpha:     { name: 'Alpha Wolf', hp: 125, dmg: 25, speed: 26, aggro: 85, atkCd: 1.4, atkRange: 7, r: 2.1, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.35]] },
-  bear:      { name: 'Bear', hp: 300, dmg: 40, speed: 27, aggro: 80, atkCd: 1.8, atkRange: 8, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.4]] },
-  cultist:   { name: 'Cultist', hp: 70, dmg: 12, speed: 15, aggro: 110, atkCd: 1.2, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.25], ['bandage', 0.12], ['coal', 0.2]] },
-  crossbow_cultist: { name: 'Crossbow Cultist', hp: 70, dmg: 15, speed: 13, aggro: 130, atkCd: 2.6, atkRange: 85, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.35], ['ammo_rifle', 0.2], ['crossbow', 0.04]] },
-  juggernaut: { name: 'Juggernaut Cultist', hp: 400, dmg: 40, speed: 11, aggro: 110, atkCd: 2.0, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.3], ['morningstar', 0.06]] },
-  stalker:   { name: 'The Stalker', hp: 1e9, dmg: 40, speed: 33, aggro: 150, atkCd: 2.2, atkRange: 8, r: 2.2, immortal: 1 },
+  bunny:     { name: 'Bunny', hp: 20, dmg: 0, speed: 14, flee: 20, r: 1.2, drops: [['morsel', 1], ['bunny_foot', 0.4]], passive: 1 },
+  wolf:      { name: 'Wolf', hp: 48, dmg: 9, speed: 18.5, aggro: 60, atkCd: 2.0, wind: 0.55, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['wolf_pelt', 0.4]] },
+  alpha:     { name: 'Alpha Wolf', hp: 90, dmg: 14, speed: 20.5, aggro: 75, atkCd: 1.9, wind: 0.55, atkRange: 8.5, r: 3.0, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.4]] },
+  bear:      { name: 'Bear', hp: 200, dmg: 24, speed: 20, aggro: 70, atkCd: 2.2, wind: 0.7, atkRange: 8.5, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.45]] },
+  cultist:   { name: 'Cultist', hp: 50, dmg: 8, speed: 14, aggro: 100, atkCd: 1.6, wind: 0.5, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2]] },
+  crossbow_cultist: { name: 'Crossbow Cultist', hp: 45, dmg: 9, speed: 12.5, aggro: 120, atkCd: 3.2, wind: 0.8, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05]] },
+  juggernaut: { name: 'Juggernaut Cultist', hp: 260, dmg: 24, speed: 10.5, aggro: 100, atkCd: 2.4, wind: 0.75, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08]] },
+  stalker:   { name: 'The Stalker', hp: 1e9, dmg: 26, speed: 31, aggro: 150, atkCd: 2.6, atkRange: 8, r: 2.2, immortal: 1 },
 };
 
 // chest loot: [item, weight]
@@ -170,10 +170,10 @@ export const TRADES = [
 ];
 
 export const KIDS = [
-  { id: 'dino', name: 'Dino Kid', level: 2, r: 140, guards: ['wolf', 'wolf', 'wolf', 'wolf', 'wolf'], color: 0x5fbf4a, skin: 'c' },
-  { id: 'kraken', name: 'Kraken Kid', level: 4, r: 315, guards: ['alpha', 'alpha', 'alpha', 'alpha'], color: 0xb04fd0, skin: 'e' },
+  { id: 'dino', name: 'Dino Kid', level: 2, r: 140, guards: ['wolf', 'wolf', 'wolf'], color: 0x5fbf4a, skin: 'c' },
+  { id: 'kraken', name: 'Kraken Kid', level: 4, r: 315, guards: ['alpha', 'alpha', 'wolf', 'wolf'], color: 0xb04fd0, skin: 'e' },
   { id: 'squid', name: 'Squid Kid', level: 5, r: 425, guards: ['bear', 'bear'], color: 0xff8a3c, skin: 'f' },
-  { id: 'koala', name: 'Koala Kid', level: 6, r: 560, guards: ['bear', 'bear', 'bear', 'bear', 'alpha', 'alpha'], color: 0x9aa3ad, skin: 'b' },
+  { id: 'koala', name: 'Koala Kid', level: 6, r: 560, guards: ['bear', 'bear', 'bear', 'alpha', 'alpha'], color: 0x9aa3ad, skin: 'b' },
 ];
 
 export const CLASSES = [

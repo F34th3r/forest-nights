@@ -120,6 +120,19 @@ export function mat(color, o = {}) {
 export const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const vcMatFlat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export const vcGlow = new THREE.MeshBasicMaterial({ vertexColors: true });
+// Leaf material: canopies dissolve (screen-door) above the player and along the line camera -> player.
+export const leafFade = { uA: { value: new THREE.Vector2(1e5, 1e5) }, uB: { value: new THREE.Vector2(1e5, 1e5) }, uR: { value: 15 }, uY: { value: 0 } };
+export const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+leafMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, leafFade);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\n  vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec2 uA; uniform vec2 uB; uniform float uR; uniform float uY;')
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  { vec2 ab = uB - uA; float tt = clamp(dot(vWP.xz - uA, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0); float dd = distance(vWP.xz, uA + ab * tt);
+    float kk = smoothstep(uR * 0.5, uR, dd);
+    if (vWP.y > uY + 5.0 && kk < 0.999) { float hh = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (hh > kk * kk) discard; } }`);
+};
 
 // ---------------------------------------------------------------- merged geometry builder
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color();

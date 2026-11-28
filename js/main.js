@@ -1,5 +1,5 @@
 // Boot, main loop, environment, effects and game flow.
-import { THREE, makeTextures, loadGLB, tex, Builder } from './gfx.js';
+import { THREE, makeTextures, loadGLB, tex, Builder, leafFade } from './gfx.js';
 import { C, ITEMS, KIDS, SKINS, GAME_TITLE, VERSION } from './config.js';
 import { G, Me, bus, toast, resetState, loadProfile, saveProfile, isHost, daysPerNight, kidsSaved, bedCount, later, tickTimers } from './state.js';
 import { input, initInput, pollInput, endFrame } from './input.js';
@@ -17,7 +17,7 @@ import { $, clamp, lerp, damp, isTouch, dist } from './util.js';
 
 const canvas = $('c');
 let renderer, scene, camera, hemi, sun, clock = new THREE.Clock(), time = 0, quality = 'med', viewDist = 330, nightK = 0, menuMode = true, worldSeed = 0;
-const SAVE = 'emberwood.save.v1', MORNING = 'emberwood.morning.v1';
+const SAVE = 'emberwood.save.v2', MORNING = 'emberwood.morning.v2';
 const DAY = { bg: new THREE.Color(0xc5cad1), hemiSky: new THREE.Color(0xffffff), hemiGnd: new THREE.Color(0xa9c7a2), sun: new THREE.Color(0xfff3de) };
 const DUSK = { bg: new THREE.Color(0xd49a78) };
 const NIGHT = { bg: new THREE.Color(0x0e0c22), hemiSky: new THREE.Color(0x6570c8), hemiGnd: new THREE.Color(0x1c2c40), sun: new THREE.Color(0x8fa3ff) };
@@ -51,7 +51,7 @@ function updateEnv(dt) {
   const dusk = !G.night && !menuMode ? clamp((G.t - (C.DAY_LEN - 28)) / 22, 0, 1) : 0, k = nightK;
   tmpC.copy(DAY.bg).lerp(DUSK.bg, dusk * 0.75).lerp(NIGHT.bg, k);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC); setFogColor(tmpC);
-  scene.fog.near = lerp(140, 26, k); scene.fog.far = Math.min(viewDist + 60, lerp(480, 215, k));
+  scene.fog.near = lerp(70, 22, k); scene.fog.far = Math.min(viewDist + 60, lerp(400, 205, k));
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18);
   sun.color.copy(DAY.sun).lerp(tmpC.set(0xffb070), dusk * 0.8).lerp(NIGHT.sun, k); sun.intensity = lerp(1.5, 0.3, k);
   // shadow frustum follows the player, snapped to texels so shadows do not swim
@@ -111,6 +111,7 @@ function wireFx() {
   bus.on('down', () => { music('music_night'); });
   bus.on('over', () => { ui.hideAll(); $('overTitle').textContent = 'Everyone is down'; $('overText').textContent = `The forest took the camp on Day ${G.day}.`; $('btnRetry').classList.toggle('hidden', !isHost()); ui.show('overPanel'); });
   bus.on('win', () => { ui.splash('Day 99!', 'you survived the forest'); sfx('levelup'); toast('You can keep playing. How long can you last?', 'gold'); });
+  bus.on('unover', () => { ui.hide('overPanel'); });
   bus.on('hostLost', () => { ui.hideAll(); $('overTitle').textContent = 'Connection lost'; $('overText').textContent = 'The host left or the connection dropped.'; $('btnRetry').classList.add('hidden'); ui.show('overPanel'); });
   bus.on('autosave', () => saveGame(false));
   bus.on('phaseSync', () => { nightK = G.night ? 1 : 0; music(G.night ? 'music_night' : 'music_day'); });
@@ -234,6 +235,8 @@ function frame() {
     const a = time * 0.06, r = 46; camera.position.set(Math.cos(a) * r, 17, Math.sin(a) * r); camera.lookAt(0, 6, 0);
   }
   const camInfo = { x: camera.position.x, z: camera.position.z, q: camera.quaternion };
+  leafFade.uA.value.set(camera.position.x, camera.position.z);
+  if (G.started && !menuMode) { leafFade.uB.value.set(P.pos.x, P.pos.z); leafFade.uY.value = P.pos.y; } else { leafFade.uB.value.set(camera.position.x, camera.position.z); leafFade.uY.value = 0; }
   updatePlayers(dt, nightK > 0.5);
   updateEntVisuals(dt, camInfo);
   updateLogicVisuals(dt, time, camInfo);
@@ -274,7 +277,7 @@ async function boot() {
   if (retry && readSave(MORNING)) handlers.cont(true);
   addEventListener('beforeunload', () => saveGame(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
-  window.__game = { G, Me, P, W, handlers, act, emit, apply, inv, ui, bus, setTree, input, advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
+  window.__game = { G, Me, P, W, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
   window.DONE = true;
 }
 boot().catch((e) => { console.error(e); $('loadText').textContent = 'Something went wrong while loading: ' + e.message; });

@@ -245,7 +245,7 @@ export function usePrimary(pressed) {
       const isAxe = d.kind === 'tool';
       // pick what we are swinging at so the character turns towards it
       const fx_ = -Math.sin(P.camYaw), fz_ = -Math.cos(P.camYaw);
-      const mt = meleeTargets(d.range, C.MELEE_ARC, isAxe ? 1 : 3).filter((m) => (m.dx * fx_ + m.dz * fz_) / (m.d || 1) > -0.25 || m.d < 5);
+      const mt = meleeTargets(d.range, C.MELEE_ARC, isAxe ? 2 : 3);   // auto-aim: the nearest enemies in reach, whichever way the camera looks
       let tree = null, ptree = null;
       if (!mt.length && d.tree) {
         const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
@@ -253,7 +253,7 @@ export function usePrimary(pressed) {
         for (const b of G.builds.values()) if (b.t === 'ptree' && dist(P.pos.x, P.pos.z, b.x, b.z) < d.range + 1) ptree = b;
       }
       if (mt.length) faceTo(mt[0].e.x, mt[0].e.z); else if (tree) faceTo(tree.x, tree.z); else if (ptree) faceTo(ptree.x, ptree.z); else if (!input.touch || P.speed < 1) faceTo(P.pos.x + fx_ * 10, P.pos.z + fz_ * 10);
-      const kind = id === 'spear' ? 'stab' : 'slash', dur = Math.max(0.2, Math.min(0.42, d.cd * 0.85));
+      const kind = id === 'spear' ? 'stab' : 'slash', dur = id === 'spear' ? 0.46 : Math.max(0.2, Math.min(0.42, d.cd * 0.85));
       bus.emit('mySwing', kind, dur); if (!d.auto) sfx('swing', 0.5, d.cd > 0.8 ? 0.7 : 1); else sfx('grind', 0.25, 2.2);
       later(d.auto ? 0 : dur * 0.42, () => {
         if (Me.down) return;
@@ -300,7 +300,7 @@ export function updateInv(dt) {
   if (!Me.down && G.started) {
     Me.hunger = Math.max(0, Me.hunger - C.HUNGER_DRAIN * (cls().hunger || 1) * (P.sprinting ? 1.6 : 1) * dt);
     if (Me.hunger <= 0) { Me.hp -= C.STARVE_DPS * dt; Me.dmgFlash = Math.max(Me.dmgFlash, 0.35); if (Me.hp <= 0) { Me.hp = 0; Me.down = true; sfx('downed'); bus.emit('down'); toast('You starved.', 'bad'); } }
-    else if (Me.lastHurt > 6 && Me.hp < C.HP && Me.hunger > C.HUNGER * 0.25) Me.hp = Math.min(C.HP, Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? 2 : 1) * dt);
+    else if (Me.lastHurt > 4 && Me.hp < C.HP && Me.hunger > C.HUNGER * 0.2) Me.hp = Math.min(C.HP, Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? 2 : 1) * dt);
     P.speedMul = Me.hunger <= 0 ? 0.75 : 1;
   }
   // footsteps + landing
@@ -328,3 +328,11 @@ function updateGhost() {
 }
 export function confirmPlace() { const a = Me.placing; if (!a) return; if (!a.ok) { toast('Cannot build there', 'bad'); return; } act({ a: 'place', t: a.id, x: a.x, z: a.z, ry: a.ry }); Me.placing = null; changed(); }
 export function rotatePlace() { if (Me.placing) Me.placing.ry += Math.PI / 4; }
+
+// ------------------------------------------------------------------ free revive: one per player every few hours (real time)
+export function freeReviveLeft() { return Math.max(0, (Me.freeReviveAt || 0) + C.FREE_REVIVE_HOURS * 3600e3 - Date.now()); }
+export function useFreeRevive() {
+  if (!Me.down || freeReviveLeft() > 0) return false;
+  Me.freeReviveAt = Date.now(); saveProfile();
+  act({ a: 'selfRevive' }); return true;
+}

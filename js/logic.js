@@ -1,8 +1,8 @@
 // Game rules. The host runs handle() for every player action and emits events; every peer applies events.
-import { THREE, Builder, tex } from './gfx.js';
+import { THREE, Builder, tex, leafMat } from './gfx.js';
 import { C, ITEMS, RECIPES, BENCH_UP, ENEMIES, CHESTS, TRADES, KIDS, CLASSES, BEDS } from './config.js';
 import { G, Me, bus, toast, isHost, kidsSaved, bedCount, daysPerNight, saveProfile, later } from './state.js';
-import { W, setTree, setFog, fallingTree, loc } from './world.js';
+import { W, setTree, setFog, fallingTree, loc, addStatic } from './world.js';
 import * as phys from './phys.js';
 import * as PR from './props.js';
 import { itemModel } from './items3d.js';
@@ -20,6 +20,7 @@ export function act(a) { if (isHost()) handle(G.myId, a); else if (net.send) net
 
 function addItemVis(it, from) {
   const o = itemModel(it.t); o.position.set(it.x, it.y || 0, it.z); o.rotation.y = it.ry || 0; it.obj = o; scene.add(o);
+  if (!it.shadowSet) { o.traverse((c) => { if (c.isMesh) c.castShadow = false; }); }
   if (from) { // pop out in an arc
     const sx = from.x, sz = from.z, sy = from.y ?? 2.5, ex = it.x, ez = it.z; let t = 0;
     fx.push({ update(dt) { t += dt / 0.42; const k = Math.min(1, t); o.position.set(sx + (ex - sx) * k, sy * (1 - k) + Math.sin(k * Math.PI) * 4.5, sz + (ez - sz) * k); o.rotation.y = (it.ry || 0) + (1 - k) * 5; return k < 1 && G.items.has(it.id); } });
@@ -39,7 +40,7 @@ function plantedTree(b) {
   ptGeos = ptGeos || PR.treeGeos();
   const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ vertexColors: true });
   if (b.t === 'sprout') { const s = itemModel('sapling'); s.scale.setScalar(1.3); g.add(s); return g; }
-  const a = new THREE.Mesh(ptGeos.trunk, m), c = new THREE.Mesh(ptGeos.canB, m); a.castShadow = c.castShadow = true; g.add(a, c); g.scale.setScalar(0.85); return g;
+  const a = new THREE.Mesh(ptGeos.trunk, m), c = new THREE.Mesh(ptGeos.canB, leafMat); a.castShadow = c.castShadow = true; g.add(a, c); g.scale.setScalar(0.8); return g;
 }
 
 export function apply(ev) {
@@ -107,6 +108,7 @@ export function apply(ev) {
     case 'msg': toast(ev.text, ev.cls); break;
     case 'gems': if (!ev.pid || ev.pid === G.myId) { Me.diamonds += ev.n; saveProfile(); bus.emit('gems', ev.n); } break;
     case 'over': G.over = true; bus.emit('over'); break;
+    case 'unover': G.over = false; bus.emit('unover'); break;
     case 'win': G.won = true; bus.emit('win'); break;
     case 'fort': G.strongholdClear = true; toast('The Cultist Stronghold has fallen. The Ruby Chest is yours!', 'gold'); break;
     case 'skip': G.skipNight = ev.on; break;
@@ -220,6 +222,7 @@ export function handle(pid, a) {
     case 'bio': { const b = [...G.builds.values()].find((x) => x.t === 'biofuel_maker'); if (b) spawnItems(['biofuel'], b.x, b.z, 4, 5.5, 4); break; }
     case 'trade': { const tr = TRADES[a.i]; if (tr && G.traderDay) spawnItems([tr.get], W.trader.x + Math.sin(W.trader.ry) * 7, W.trader.z + Math.cos(W.trader.ry) * 7, 1, 3, 4); break; }
     case 'revive': { const q = G.players.get(a.pid); if (q && q.down) emit({ e: 'revive', pid: a.pid, hp: a.hp || 40 }); break; }
+    case 'selfRevive': { if (G.over) emit({ e: 'unover' }); emit({ e: 'revive', pid, hp: 70 }); emit({ e: 'msg', text: `${p.name} used a free revive`, cls: 'good' }); break; }
     case 'skip': if (G.built.time_machine && !G.night && !G.skipNight) { emit({ e: 'skip', on: true }); emit({ e: 'msg', text: 'The coming night will be skipped.', cls: 'gold' }); } break;
     case 'fx': emit({ e: 'fx', ...a.f, by: pid }); break;
     case 'found': if (!G.kidFound[a.id]) emit({ e: 'kidFound', id: a.id }); break;
@@ -246,7 +249,7 @@ export function hostTick(dt) {
   hostUpdateEnts(dt); hostPopulation(dt);
   // --- everyone down?
   let alive = 0, total = 0; for (const p of G.players.values()) { if (p.gone) continue; total++; if (!p.down) alive++; }
-  if (total && !alive) { overT += dt; if (overT > 2.5) emit({ e: 'over' }); } else overT = 0;
+  if (total && !alive) { overT += dt; if (overT > 12) { overT = 0; emit({ e: 'over' }); } } else overT = 0;
   saveT += dt; if (saveT > 45) { saveT = 0; bus.emit('autosave'); }
 }
 function startNight() {
@@ -303,10 +306,10 @@ export function buildCamp() {
   stations.grinder = PR.makeGrinder(); stations.grinder.position.set(grP.x, 0, grP.z); stations.grinder.rotation.y = grP.ry; scene.add(stations.grinder); stations.grinderPos = grP; phys.addBox(grP.x, grP.z, 7, 6.4, grP.ry, 2.6); stations.grindT = 0;
   stations.board = PR.makeBoard(); stations.board.position.set(22, 0, -27); stations.board.rotation.y = -0.6; scene.add(stations.board); phys.addBox(22, -27, 14.5, 1, -0.6, 10); drawBoard();
   // tents + log seats
-  [[30, 12, -1.9, 0x33c7e0], [14, 31, -2.75, 0xf08a7a], [-12, 33, 2.8, 0xf2d04a]].forEach(([x, z, ry, c]) => { const t = PR.makeTent(c); t.position.set(x, 0, z); t.rotation.y = ry; scene.add(t); });
+  [[30, 12, -1.9, 0x33c7e0], [14, 31, -2.75, 0xf08a7a], [-12, 33, 2.8, 0xf2d04a]].forEach(([x, z, ry, c]) => { const t = PR.makeTent(c); t.position.set(x, 0, z); t.rotation.y = ry; scene.add(t); for (const sx of [-1, 1]) phys.addBox(x + sx * 3.4 * Math.cos(ry), z - sx * 3.4 * Math.sin(ry), 1.6, 11, ry, 6); });
   [[11.5, 4, 0.4], [-4, 12, 1.9], [3, -12.5, -1.3], [-12, -1, 0.1]].forEach(([x, z, ry]) => { const l = itemModel('log'); l.position.set(x, 0, z); l.rotation.y = ry; l.scale.setScalar(1.15); scene.add(l); phys.addBox(x, z, 6, 1.9, ry, 1.9, { cam: false }); });
-  for (const c of W.chests) { c.mesh = PR.makeChest(c.tier); c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.ry; scene.add(c.mesh); c.openK = 0; c.mesh.userData.setOpen(0); phys.addBox(c.x, c.z, 4, 2.8, c.ry, 2.6, { cam: false }); }
-  for (const b of W.bushes) { b.mesh = PR.makeBerryBush(); b.mesh.position.set(b.x, 0, b.z); scene.add(b.mesh); phys.addCircle(b.x, b.z, 2, 3, { cam: false }); }
+  for (const c of W.chests) { c.mesh = PR.makeChest(c.tier); c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.ry; addStatic(c.mesh, c.x, c.z); c.openK = 0; c.mesh.userData.setOpen(0); phys.addBox(c.x, c.z, 4, 2.8, c.ry, 2.6, { cam: false }); }
+  for (const b of W.bushes) { b.mesh = PR.makeBerryBush(); b.mesh.position.set(b.x, 0, b.z); addStatic(b.mesh, b.x, b.z); phys.addCircle(b.x, b.z, 2, 3, { cam: false }); }
   stations.fireLabel = { x: 0, y: 13, z: 0 };
 }
 
@@ -329,6 +332,15 @@ export function populateNewWorld() {
     for (let i = 0; i < n; i++) { const a = rng() * TAU, d = 4 + rng() * 6; put(r.car ? weighted(rng, [['tyre', 5], ['engine', 2], ['sheet_metal', 4], ['bolt', 4], ['canister', 2]]) : weighted(rng, scrapPool), r.x + Math.cos(a) * d, r.z + Math.sin(a) * d); }
     if (rng() < 0.5) put('coal', r.x + 6, r.z - 5);
   }
+  for (const s of W.barns) {
+    for (let i = 0; i < 6; i++) { const q = loc(s, (rng() - 0.3) * 20, (rng() - 0.5) * 16); put(weighted(rng, [['pumpkin', 5], ['carrot', 5], ['apple', 4], ['chair', 3], ['coal', 3], ['sapling', 3], ['canister', 2], ['tyre', 1]]), q.x, q.z); }
+    const q = loc(s, 6, 4); put('canister', q.x, q.z);
+  }
+  for (const s of W.sheds) {
+    for (let i = 0; i < 4; i++) { const q = loc(s, (rng() - 0.5) * 9, 0.5 + rng() * 6); put(weighted(rng, [['bolt', 6], ['sheet_metal', 5], ['broken_fan', 3], ['old_radio', 3], ['metal_chair', 2], ['microwave', 2], ['bandage', 2], ['ammo_revolver', 2]]), q.x, q.z); }
+  }
+  for (const s of W.towers) { put(rng() < 0.5 ? 'ammo_rifle' : 'ammo_revolver', s.x + 3, s.z - 2); put('bandage', s.x - 3, s.z + 2); }
+  for (const s of W.wells) { put('coal', s.x + 5, s.z + 2); if (rng() < 0.5) put('bolt', s.x - 5, s.z - 3); }
   // loose things in the woods
   for (let i = 0; i < 150; i++) {
     const a = rng() * TAU, r = 36 + Math.pow(rng(), 0.7) * (C.MAP_R - 60), x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -382,5 +394,5 @@ export function updateLogicVisuals(dt, t, cam) {
   for (const c of W.chests) if (c.openK > 0 && c.openK < 1) { c.openK = Math.min(1, c.openK + dt * 3); c.mesh.userData.setOpen(c.openK); }
   for (const b of G.builds.values()) if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; }
   // distance culling for loose items
-  for (const it of G.items.values()) if (it.obj) it.obj.visible = Math.abs(it.x - cam.x) < 210 && Math.abs(it.z - cam.z) < 210 && Math.hypot(it.x, it.z) < W.fogShown + 2;
+  for (const it of G.items.values()) if (it.obj) it.obj.visible = Math.abs(it.x - cam.x) < 130 && Math.abs(it.z - cam.z) < 130 && Math.hypot(it.x, it.z) < W.fogShown + 2;
 }

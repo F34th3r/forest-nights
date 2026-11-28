@@ -93,10 +93,12 @@ export function updateHUD(dt) {
   const fb = $('fireBar'), dF = Math.hypot(P.pos.x, P.pos.z);
   v3.set(0, 8.6 + G.fire.level * 0.7, 0).project(camera);
   if (v3.z < 1 && dF < 150 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1) {
-    fb.classList.remove('hidden'); fb.classList.toggle('far', dF > 55);
+    fb.classList.remove('hidden'); fb.classList.remove('far');
+    const dCam = Math.hypot(camera.position.x, camera.position.y - 9, camera.position.z), wpx = clamp(15 / (2 * dCam * 0.7) * innerHeight, 70, innerWidth * 0.5), uu = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 10;
+    fb.style.transform = `translate(-50%, -100%) scale(${(wpx / (36 * uu)).toFixed(3)})`; fb.style.transformOrigin = '50% 100%';
     fb.style.left = (v3.x * 0.5 + 0.5) * innerWidth + 'px'; fb.style.top = (-v3.y * 0.5 + 0.5) * innerHeight + 'px';
     const f = G.fire, max = f.level >= C.FIRE_MAX;
-    $('fireText').textContent = max ? '' : `level ${f.level + 1} progress: ${f.xp}/${C.FIRE_XP[f.level]}`; $('fireText').style.display = max || dF > 55 ? 'none' : '';
+    $('fireText').textContent = max ? '' : `level ${f.level + 1} progress: ${f.xp}/${C.FIRE_XP[f.level]}`; $('fireText').style.display = max || dF > 75 ? 'none' : '';
     $('fireFill').style.width = (max ? clamp(f.fuel / C.FIRE_FUEL_MAX, 0, 1) : clamp(f.xp / C.FIRE_XP[f.level], 0, 1)) * 100 + '%';
     $('fuelTrack').style.display = max ? 'none' : ''; $('fuelFill').style.width = clamp(f.fuel / C.FIRE_FUEL_MAX, 0, 1) * 100 + '%'; $('fuelFill').style.background = f.fuel < 15 ? '#ff4a3a' : '#ff9a2a';
   } else fb.classList.add('hidden');
@@ -113,6 +115,7 @@ export function updateHUD(dt) {
   }
   const pi = pr.querySelector('button i'); if (pi) pi.style.width = prog && best && prog.key === best.key ? clamp(prog.t / prog.dur, 0, 1) * 100 + '%' : '0';
   $('downed').classList.toggle('hidden', !Me.down || G.over);
+  if (Me.down) { const left = inv.freeReviveLeft(), txt = left > 0 ? `Next free revive in ${Math.floor(Math.ceil(left / 60e3) / 60)}h ${Math.ceil(left / 60e3) % 60}m` : `1 free revive every ${C.FREE_REVIVE_HOURS} hours`; $('btnFreeRevive').classList.toggle('hidden', left > 0); $('freeReviveInfo').textContent = txt; $('btnOverRevive').classList.toggle('hidden', left > 0); }
   $('crosshair').classList.toggle('hidden', !(P.firstPerson || input.mouseLock));
   $('gemCount').textContent = Me.diamonds;
 }
@@ -181,6 +184,10 @@ export function drawMap() {
   const house = (x, z, done) => { const [a, b] = pt(x, z); g.fillStyle = '#8a3b1c'; g.beginPath(); g.moveTo(a - 12, b - 2); g.lineTo(a, b - 13); g.lineTo(a + 12, b - 2); g.fill(); g.fillStyle = '#c9662f'; g.fillRect(a - 9, b - 2, 18, 11); g.strokeStyle = '#5a2a12'; g.lineWidth = 1.5; for (let y = 1; y < 9; y += 3.5) { g.beginPath(); g.moveTo(a - 9, b + y); g.lineTo(a + 9, b + y); g.stroke(); } };
   const cross = (a, b) => { g.strokeStyle = '#111'; g.lineWidth = 4; g.beginPath(); g.moveTo(a - 7, b - 7); g.lineTo(a + 7, b + 7); g.moveTo(a + 7, b - 7); g.lineTo(a - 7, b + 7); g.stroke(); };
   for (const c of W.cabins) if (Math.hypot(c.x, c.z) < W.fogR) house(c.x, c.z);
+  for (const s of W.barns) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#5a5f68'; g.beginPath(); g.moveTo(a - 14, b - 3); g.lineTo(a - 8, b - 13); g.lineTo(a + 8, b - 13); g.lineTo(a + 14, b - 3); g.fill(); g.fillStyle = '#b23a2e'; g.fillRect(a - 11, b - 3, 22, 13); g.fillStyle = '#f2ece2'; g.fillRect(a - 3.5, b + 1, 7, 9); }
+  for (const s of W.sheds) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#7d858f'; g.fillRect(a - 9, b - 8, 18, 4); g.fillStyle = '#8a6238'; g.fillRect(a - 7.5, b - 4, 15, 9); }
+  for (const s of W.towers) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#7a4f2b'; g.fillRect(a - 1.5, b - 6, 3, 15); g.fillRect(a - 6, b - 8, 12, 4); g.fillStyle = '#4a5568'; g.beginPath(); g.moveTo(a - 8, b - 8); g.lineTo(a, b - 16); g.lineTo(a + 8, b - 8); g.fill(); }
+  for (const s of W.wells) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#87858c'; g.beginPath(); g.arc(a, b, 5.5, 0, 7); g.fill(); g.fillStyle = '#1746d6'; g.beginPath(); g.arc(a, b, 3, 0, 7); g.fill(); }
   for (const c of W.chests) { if (Math.hypot(c.x, c.z) > W.fogR) continue; const [a, b] = pt(c.x, c.z), col = { common: '#8a6a3c', good: '#3f8a3a', gold: '#e0b020', ruby: '#d02a4a' }[c.tier]; g.fillStyle = '#2a1c10'; g.fillRect(a - 8, b - 6, 16, 12); g.fillStyle = col; g.fillRect(a - 6.5, b - 4.5, 13, 9); g.fillStyle = '#2a1c10'; g.fillRect(a - 6.5, b - 1, 13, 1.5); if (G.chestsOpen.has(c.id)) cross(a, b); }
   for (const cc of W.cultCamps) if (Math.hypot(cc.x, cc.z) < W.fogR) { const [a, b] = pt(cc.x, cc.z); g.fillStyle = '#7a1f2b'; g.beginPath(); g.moveTo(a - 10, b + 7); g.lineTo(a, b - 10); g.lineTo(a + 10, b + 7); g.fill(); }
   if (W.stronghold && Math.hypot(W.stronghold.x, W.stronghold.z) < W.fogR) { const [a, b] = pt(W.stronghold.x, W.stronghold.z); g.fillStyle = '#4a4650'; g.fillRect(a - 13, b - 9, 26, 18); g.fillStyle = '#6f6a72'; for (let i = 0; i < 4; i++) g.fillRect(a - 13 + i * 7.2, b - 13, 4.5, 5); if (G.strongholdClear) cross(a, b); }
@@ -210,6 +217,7 @@ export function initUI(h) {
   $('btnCredits').onclick = () => { $('creditsPanel').style.zIndex = 30; show('creditsPanel'); };
   $('btnLeave').onclick = () => h.leave(); $('btnOverLeave').onclick = () => h.leave(); $('btnRetry').onclick = () => h.retry();
   $('btnCopy').onclick = async () => { const link = inviteLink(); try { if (navigator.share && input.touch) await navigator.share({ title: GAME_TITLE, text: 'Join my camp!', url: link }); else { await navigator.clipboard.writeText(link); toast('Invite link copied', 'good'); } } catch (e) { prompt('Copy this link', link); } };
+  tap('btnFreeRevive', () => inv.useFreeRevive()); $('btnOverRevive').onclick = () => inv.useFreeRevive();
   tap('btnPlace', () => inv.confirmPlace()); tap('btnRotate', () => inv.rotatePlace());
   $('btnCancelPlace').classList.add('hidden');
   // settings

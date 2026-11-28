@@ -35,8 +35,8 @@ export const toast = (text, cls = '') => bus.emit('toast', text, cls);
 
 // persistent profile (diamonds, look, settings)
 const PKEY = 'emberwood.profile.v1';
-export function loadProfile() { try { const p = JSON.parse(localStorage.getItem(PKEY) || '{}'); Object.assign(Me, { name: p.name || '', skin: p.skin || 'a', cls: p.cls || 'camper', diamonds: p.diamonds || 0, owned: p.owned || ['camper'] }); return p; } catch (e) { Me.owned = ['camper']; return {}; } }
-export function saveProfile(extra = {}) { try { const old = JSON.parse(localStorage.getItem(PKEY) || '{}'); localStorage.setItem(PKEY, JSON.stringify(Object.assign(old, { name: Me.name, skin: Me.skin, cls: Me.cls, diamonds: Me.diamonds, owned: Me.owned }, extra))); } catch (e) { /* storage may be unavailable */ } }
+export function loadProfile() { try { const p = JSON.parse(localStorage.getItem(PKEY) || '{}'); Object.assign(Me, { name: p.name || '', skin: p.skin || 'a', cls: p.cls || 'camper', diamonds: p.diamonds || 0, owned: p.owned || ['camper'], freeReviveAt: p.freeReviveAt || 0 }); return p; } catch (e) { Me.owned = ['camper']; return {}; } }
+export function saveProfile(extra = {}) { try { const old = JSON.parse(localStorage.getItem(PKEY) || '{}'); localStorage.setItem(PKEY, JSON.stringify(Object.assign(old, { name: Me.name, skin: Me.skin, cls: Me.cls, diamonds: Me.diamonds, owned: Me.owned, freeReviveAt: Me.freeReviveAt || 0 }, extra))); } catch (e) { /* storage may be unavailable */ } }
 
 // game-time scheduler (so delays follow the simulation clock, not the wall clock)
 const timers = [];

@@ -74,18 +74,28 @@ export class Avatar {
         const down = u < 0.3 ? 0 : Math.sin(((u - 0.3) / 0.7) * Math.PI);
         aR = -HALF_PI - 1.35 * w * (u < 0.3 ? 1 : 0.2) + down * 1.05; aRz = -0.15 * w;
         this.lean = down * 0.22;
-      } else if (this.swingKind === 'stab') { const w = Math.sin(u * Math.PI); aR = -HALF_PI + 0.1; this.stab = w; }
+      } else if (this.swingKind === 'stab') {
+        // spear: level it, draw the arm back, then thrust it straight forward and recover
+        const back = u < 0.32 ? u / 0.32 : u < 0.5 ? 1 - (u - 0.32) / 0.18 : 0;          // 0..1..0 draw back
+        const out = u < 0.32 ? 0 : u < 0.5 ? (u - 0.32) / 0.18 : 1 - (u - 0.5) / 0.5;      // 0..1..0 thrust
+        const level = Math.min(1, u / 0.18) * (u > 0.82 ? (1 - u) / 0.18 : 1);              // spear points forward
+        aR = -HALF_PI + 0.12 + back * 0.95 - out * 0.22; aRz = -0.1 * back;
+        this.stab = out; this.stabLevel = level; this.stabBack = back; this.lean = out * 0.3 - back * 0.12;
+        aL = lerp(aL, -1.0, level * 0.7);
+      }
       else if (this.swingKind === 'shoot') { const w = Math.sin(Math.min(1, u * 1.6) * Math.PI); aR = -HALF_PI - 0.45 * w; }
       else if (this.swingKind === 'use') { const w = Math.sin(u * Math.PI); aR = lerp(aR, -2.2, w); aL = lerp(aL, -1.6, w * 0.6); }
       else if (this.swingKind === 'throw') { const w = u < 0.35 ? -(u / 0.35) : -1 + ((u - 0.35) / 0.65) * 2; aR = -HALF_PI - 1.5 * (w < 0 ? -w : 0) + (w > 0 ? w * 0.9 : 0); }
     } else { this.lean = damp(this.lean, 0, 12, dt); this.stab = 0; }
-    if (this.swingT < 0) this.stab = 0;
+    if (this.swingT < 0 || this.swingKind !== 'stab') { this.stab = 0; this.stabLevel = 0; this.stabBack = 0; }
     // sitting / downed
     if (this.sitK > 0.01) { lL = lerp(lL, -HALF_PI, this.sitK); lR = lerp(lR, -HALF_PI, this.sitK); }
     this.legL.rotation.x = lL; this.legR.rotation.x = lR;
     this.armL.rotation.x = aL; this.armR.rotation.x = aR;
     this.armL.rotation.z = aLz; this.armR.rotation.z = aRz;
-    this.hand.position.z = 0.06; this.hand.position.y = -0.82 - (this.stab || 0) * 0.55;
+    this.hand.position.z = 0.06; this.hand.position.y = -0.82 - (this.stab || 0) * 0.7 + (this.stabBack || 0) * 0.25;
+    // while stabbing the spear is levelled: tool +Y points forward whatever the arm angle is
+    this.hand.rotation.x = lerp(HALF_PI, HALF_PI - aR, this.stabLevel || 0);
     // body bob + lean into the run
     const bob = Math.abs(Math.cos(ph)) * 0.05 * k;
     this.rootBone.position.y = bob - this.sitK * 0.55;

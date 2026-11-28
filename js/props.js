@@ -1,5 +1,6 @@
 // Structures and world props (all original, built from primitives).
-import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel } from './gfx.js';
+import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel, glb } from './gfx.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logMesh } from './items3d.js';
 
 const WOOD = 0x9c5a34, WOOD_D = 0x7a4326, WOOD_L = 0xc98a58, STONE = 0xd9c9cc, STONE_D = 0xb9a7ac, IRON = 0x5b6068, STEEL = 0xb9c0c9;
@@ -160,16 +161,40 @@ export function makeBoard(title = 'MISSING KIDS') {
 
 // ------------------------------------------------------------------ chests
 const CHEST_TINT = { common: [0x9c6a44, 0x8d939b], good: [0x4f9a4a, 0xd8dde3], gold: [0xb07a2a, 0xf5c542], ruby: [0x7a2030, 0xff5a6e] };
+const chestGeo = {};
+function bakeChest(tier) {
+  if (chestGeo[tier]) return chestGeo[tier];
+  const src = glb('chest'); if (!src) return null;
+  const [wood, metal] = CHEST_TINT[tier] || CHEST_TINT.common, out = {};
+  src.scene.updateMatrixWorld(true);
+  for (const name of ['Chest_Base', 'Chest_Top']) {
+    const node = src.scene.getObjectByName(name), parts = [];
+    node.traverse((o) => {
+      if (!o.isMesh) return;
+      const g = o.geometry.clone().toNonIndexed ? (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()) : o.geometry.clone();
+      // bring the primitive into the node's own space (children of the named node may carry transforms)
+      const rel = new THREE.Matrix4().copy(node.matrixWorld).invert().multiply(o.matrixWorld); g.applyMatrix4(rel);
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      // quantized attributes -> plain floats so the parts can be merged
+      const pos = g.attributes.position, np = new Float32Array(pos.count * 3), nn = new Float32Array(pos.count * 3), nor = g.attributes.normal, v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); np.set([v.x, v.y, v.z], i * 3); if (nor) { v.fromBufferAttribute(nor, i).normalize(); nn.set([v.x, v.y, v.z], i * 3); } }
+      const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(np, 3)); ng.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+      const mats = Array.isArray(o.material) ? o.material : [o.material], col = new Float32Array(pos.count * 3), c = new THREE.Color();
+      const paint = (m, s, n) => { if (/Metal/i.test(m.name)) c.set(metal); else if (/Dark/i.test(m.name)) c.set(wood).multiplyScalar(0.62); else c.set(wood); c.convertSRGBToLinear(); for (let i = s; i < s + n; i++) col.set([c.r, c.g, c.b], i * 3); };
+      if (g.groups && g.groups.length) for (const gr of g.groups) paint(mats[gr.materialIndex] || mats[0], gr.start, gr.count); else paint(mats[0], 0, pos.count);
+      ng.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(ng);
+    });
+    out[name] = { geo: mergeGeometries(parts, false), node };
+  }
+  return (chestGeo[tier] = out);
+}
 export function makeChest(tier) {
-  const g = new THREE.Group();
-  const o = cloneGLB('chest');
-  if (o) {
-    const [wood, metal] = CHEST_TINT[tier] || CHEST_TINT.common;
-    tintModel(o, (m) => { if (/Metal/i.test(m.name)) m.color.set(metal); else if (/Dark/i.test(m.name)) m.color.set(wood).multiplyScalar(0.62); else m.color.set(wood); });
-    o.scale.setScalar(tier === 'ruby' ? 4.6 : tier === 'gold' ? 4.1 : 3.6); g.add(o);
-    o.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-    const lid = o.getObjectByName('Chest_Top');
-    g.userData.setOpen = (k) => { if (lid) { lid.rotation.x = -Math.PI / 2 - k * 1.25; lid.position.z = -k * 0.14; lid.position.y = 0.71 + k * 0.1; } };
+  const g = new THREE.Group(), bk = bakeChest(tier), s = tier === 'ruby' ? 4.6 : tier === 'gold' ? 4.1 : 3.6;
+  if (bk) {
+    const root = new THREE.Group(); root.scale.setScalar(s); g.add(root);
+    const mk = (b) => { const m = new THREE.Mesh(b.geo, vcMat); m.position.copy(b.node.position); m.quaternion.copy(b.node.quaternion); m.scale.copy(b.node.scale); m.castShadow = true; m.receiveShadow = true; root.add(m); return m; };
+    mk(bk.Chest_Base); const lid = mk(bk.Chest_Top), q0 = lid.quaternion.clone(), p0 = lid.position.clone(), qx = new THREE.Quaternion();
+    g.userData.setOpen = (k) => { qx.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -k * 1.25); lid.quaternion.copy(qx).multiply(q0); lid.position.set(p0.x, p0.y + k * 0.1, p0.z - k * 0.14); };
   } else { g.add(new Builder().rbox(4, 2.6, 2.8, 0, 1.3, 0, 0x9c6a44).mesh()); g.userData.setOpen = () => {}; }
   return g;
 }
@@ -195,6 +220,55 @@ export function makeCabin(variant = 0) {
   g.userData.size = { W, D, H, T };
   return g;
 }
+// --- more places to find in the forest
+export function makeBarn() {
+  const W = 30, D = 24, H = 13, T = 0.9, RED = 0xb23a2e, RED_D = 0x8f2a22, TRIM = 0xf2ece2, b = new Builder();
+  b.box(W, H, T, 0, H / 2, -D / 2, RED).box(T, H, D, -W / 2, H / 2, 0, RED_D).box(T, H, D, W / 2, H / 2, 0, RED_D);
+  b.box((W - 11) / 2, H, T, -(W + 11) / 4, H / 2, D / 2, RED).box((W - 11) / 2, H, T, (W + 11) / 4, H / 2, D / 2, RED).box(11, H - 10, T, 0, H - (H - 10) / 2, D / 2, RED);
+  b.box(0.6, 10.4, 1.1, -5.6, 5.2, D / 2 + 0.1, TRIM).box(0.6, 10.4, 1.1, 5.6, 5.2, D / 2 + 0.1, TRIM).box(11.8, 0.6, 1.1, 0, 10.3, D / 2 + 0.1, TRIM);
+  for (const sx of [-1, 1]) b.box(0.6, H, 1.1, sx * (W / 2 - 0.2), H / 2, D / 2 + 0.1, TRIM).box(0.5, 12, 0.3, sx * 10.2, 6, D / 2 + 0.5, TRIM, 0, 0, sx * 0.62).box(0.5, 12, 0.3, sx * 10.2, 6, D / 2 + 0.5, TRIM, 0, 0, -sx * 0.62);
+  // gambrel roof
+  const rc = 0x4b4f58;
+  for (const sx of [-1, 1]) b.box(8.6, 0.6, D + 3, sx * 12.4, H + 2.6, 0, rc, 0, 0, -sx * 0.95).box(11.4, 0.6, D + 3, sx * 5.2, H + 6.9, 0, rc, 0, 0, -sx * 0.36);
+  for (const z of [-D / 2, D / 2]) for (let i = 0; i < 6; i++) b.box((W - 1) * (1 - i / 6.4), 1.5, T, 0, H + 0.7 + i * 1.45, z, i % 2 ? RED : RED_D);
+  b.box(3, 3, 0.4, 0, H + 4.2, D / 2 + 0.3, TRIM).box(2.2, 2.2, 0.5, 0, H + 4.2, D / 2 + 0.35, 0x2b2f3a);
+  b.box(W + 0.4, 0.3, D + 0.4, 0, 0.15, 0, 0x8a6a3c);
+  // hay bales + loft beam
+  b.rbox(4, 3, 3, -10, 1.5, -8, 0xe0b84a, 0, 0.2, 0, 0.3).rbox(4, 3, 3, -9.5, 1.5, -3.6, 0xd6ac3e, 0, -0.1, 0, 0.3).rbox(4, 3, 3, -10, 4.5, -6, 0xe6c058, 0, 0.3, 0, 0.3).box(W - 1, 0.7, 0.7, 0, 9.6, 0, 0x7a4326);
+  const m = b.mesh(); m.userData.size = { W, D, H, T, door: 11 }; return m;
+}
+export function makeShed() {
+  const W = 14, D = 11, b = new Builder(), WD = 0x8a6238, WL = 0xb0844e;
+  b.box(W, 8, 0.6, 0, 4, -D / 2, WD).box(0.6, 8.6, D, -W / 2, 4.3, 0, WL).box(0.6, 7.4, D, W / 2, 3.7, 0, WL);
+  b.box(W + 2.4, 0.4, D + 2.6, 0, 8.6, 0.4, 0x7d858f, 0, 0, -0.085).box(W + 2.4, 0.12, 0.5, 0, 8.86, 2.4, 0x9aa3ad, 0, 0, -0.085).box(W + 2.4, 0.12, 0.5, 0, 8.86, -2.2, 0x9aa3ad, 0, 0, -0.085);
+  b.box(0.6, 8.4, 0.6, -W / 2, 4.2, D / 2, WD).box(0.6, 7.2, 0.6, W / 2, 3.6, D / 2, WD).box(W, 0.3, D, 0, 0.15, 0, 0x6b5a48);
+  // workbench + tool rack
+  b.rbox(9, 0.5, 2.6, -1, 3.2, -3.6, WL).box(0.5, 3, 0.5, -5, 1.5, -2.6, WD).box(0.5, 3, 0.5, 3, 1.5, -2.6, WD).box(0.5, 3, 0.5, -5, 1.5, -4.6, WD).box(0.5, 3, 0.5, 3, 1.5, -4.6, WD);
+  b.box(9, 2.6, 0.2, -1, 6, -5.1, 0x5a4630).box(0.25, 2, 0.25, -3.6, 6, -4.9, 0xb9c0c9, 0, 0, 0.2).box(0.9, 0.5, 0.25, -3.8, 6.9, -4.9, 0x7d858f).box(0.25, 2.2, 0.25, -1, 6, -4.9, 0x7a4326).box(1.1, 0.7, 0.2, -1, 7, -4.9, 0x9a6a50).torus(0.6, 0.12, 1.6, 6.1, -4.9, 0xd9402e, 0, 0, 0);
+  b.rbox(1.6, 1.2, 1.1, 1.6, 4.05, -3.6, 0xd9402e).cyl(0.9, 0.9, 1.6, 5.2, 0.8, -3.2, 0x3f6fb5, 0, 0, 0, 10);
+  const m = b.mesh(); m.userData.size = { W, D }; return m;
+}
+export function makeWatchtower() {
+  const b = new Builder(), WD = 0x7a4f2b, WL = 0xa87a52, Hh = 24;
+  for (const [x, z] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) b.box(0.8, Hh, 0.8, x * 1.05, Hh / 2, z * 1.05, WD, z * -0.012, 0, x * 0.012);
+  for (const y of [6, 13, 19]) { b.box(8.6, 0.5, 0.5, 0, y, -4.2, WL).box(8.6, 0.5, 0.5, 0, y, 4.2, WL).box(0.5, 0.5, 8.6, -4.2, y, 0, WL).box(0.5, 0.5, 8.6, 4.2, y, 0, WL); }
+  b.box(0.4, 11, 0.4, 0, 9.5, -4.2, WL, 0, 0, 0.72).box(0.4, 11, 0.4, 0, 9.5, 4.2, WL, 0, 0, -0.72).box(0.4, 11, 0.4, -4.2, 9.5, 0, WL, 0.72).box(0.4, 11, 0.4, 4.2, 9.5, 0, WL, -0.72);
+  b.box(11, 0.6, 11, 0, Hh, 0, WL);
+  for (const [x, z, w, d] of [[0, -5.2, 11, 0.4], [0, 5.2, 11, 0.4], [-5.2, 0, 0.4, 11], [5.2, 0, 0.4, 11]]) b.box(w, 0.4, d, x, Hh + 3.2, z, WD).box(w, 0.4, d, x, Hh + 1.7, z, WD);
+  for (const [x, z] of [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]]) b.box(0.5, 7.5, 0.5, x, Hh + 3.6, z, WD);
+  b.cone(9.4, 5, 0, Hh + 9.8, 0, 0x4a5568, 0, Math.PI / 4, 0, 4);
+  // ladder
+  b.box(0.3, Hh, 0.3, -1, Hh / 2, 5.0, WL).box(0.3, Hh, 0.3, 1, Hh / 2, 5.0, WL); for (let y = 1.5; y < Hh; y += 2) b.box(2.2, 0.25, 0.25, 0, y, 5.0, WD);
+  b.cyl(0.9, 0.9, 1.0, 2.6, Hh + 0.8, -2.6, 0xf2c94c, 0, 0, 0, 8);
+  return b.mesh();
+}
+export function makeWell() {
+  const b = new Builder();
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; b.rbox(1.9, 3.2, 1.2, Math.cos(a) * 2.9, 1.6, Math.sin(a) * 2.9, i % 2 ? 0x9c9aa0 : 0x87858c, 0, -a + Math.PI / 2, 0, 0.2); }
+  b.cyl(2.5, 2.5, 0.2, 0, 1.6, 0, 0x1746d6, 0, 0, 0, 12).box(0.5, 7.5, 0.5, -3.1, 3.75, 0, 0x7a4326).box(0.5, 7.5, 0.5, 3.1, 3.75, 0, 0x7a4326).cyl(0.25, 0.25, 6.6, 0, 6.2, 0, 0x9c5a34, 0, 0, Math.PI / 2, 6);
+  b.box(4.4, 0.4, 5, -1.8, 8.4, 0, 0x8a3b2a, 0, 0, 0.6).box(4.4, 0.4, 5, 1.8, 8.4, 0, 0x8a3b2a, 0, 0, -0.6).cyl(0.06, 0.06, 2.4, 0, 5, 0, 0xe8e2d8, 0, 0, 0, 4).cyl(0.7, 0.55, 1.1, 0, 3.4, 0, 0x7a4f2b, 0, 0, 0, 8);
+  return b.mesh();
+}
 export function makeRuin() {
   const b = new Builder();
   b.box(10, 5, 1.2, 0, 2.5, -4, 0x8f8a8a).box(1.2, 3.4, 8, -5, 1.7, 0, 0x9c9797).box(4, 2, 1.2, 4, 1, 4, 0x8f8a8a).box(1.6, 7, 1.6, 5.5, 3.5, -4, 0xa7a2a2).box(2.4, 0.9, 1.6, 1, 0.45, 1, 0x9c9797, 0, 0.5).box(1.6, 0.8, 1.2, -2, 0.4, 3, 0x8f8a8a, 0, 1.1);
@@ -210,10 +284,10 @@ export function makeCarWreck(c = 0x8a3b2a) {
 
 // ------------------------------------------------------------------ nature
 export function treeGeos() {
-  const trunk = new Builder().cyl(0.95, 1.25, 11, 0, 5.5, 0, 0xa87a52, 0, 0, 0, 7).cyl(1.5, 1.7, 0.9, 0, 0.45, 0, 0x94683f, 0, 0, 0, 7).geo();
+  const trunk = new Builder().cyl(0.95, 1.3, 15, 0, 7.5, 0, 0xa87a52, 0, 0, 0, 7).cyl(1.55, 1.8, 0.9, 0, 0.45, 0, 0x94683f, 0, 0, 0, 7).geo();
   const leaf = [0x3f9a48, 0x48a852, 0x378c40, 0x52b45a];
-  const canA = new Builder().box(9.5, 3.2, 9.5, 0, 12, 0, leaf[0]).box(12.5, 2.6, 7.5, 0.4, 9.4, 0.3, leaf[2]).box(7.5, 2.6, 12.5, -0.3, 9.8, -0.4, leaf[1]).box(6.2, 2.6, 6.2, 0.3, 14.8, -0.2, leaf[3]).box(3.6, 1.6, 3.6, 0, 16.8, 0, leaf[1]).geo();
-  const canB = new Builder().box(11, 2.4, 11, 0, 7.6, 0, leaf[2]).box(8.6, 2.4, 8.6, 0, 10, 0, leaf[0]).box(6.4, 2.4, 6.4, 0, 12.4, 0, leaf[1]).box(4.2, 2.4, 4.2, 0, 14.8, 0, leaf[0]).box(2.2, 2.6, 2.2, 0, 17.2, 0, leaf[3]).geo();
+  const canA = new Builder().box(10.5, 3.4, 10.5, 0, 16, 0, leaf[0]).box(14, 2.8, 8.5, 0.4, 13.2, 0.3, leaf[2]).box(8.5, 2.8, 14, -0.3, 13.6, -0.4, leaf[1]).box(7, 2.8, 7, 0.3, 19, -0.2, leaf[3]).box(4, 1.8, 4, 0, 21.2, 0, leaf[1]).geo();
+  const canB = new Builder().box(12, 2.6, 12, 0, 11.2, 0, leaf[2]).box(9.4, 2.6, 9.4, 0, 13.8, 0, leaf[0]).box(7, 2.6, 7, 0, 16.4, 0, leaf[1]).box(4.6, 2.6, 4.6, 0, 19, 0, leaf[0]).box(2.4, 2.8, 2.4, 0, 21.6, 0, leaf[3]).geo();
   const canSnow = new Builder().box(11, 2.4, 11, 0, 7.6, 0, 0x2c6b4a).box(11.4, 0.6, 11.4, 0, 9.0, 0, 0xf2f6fa).box(8.6, 2.4, 8.6, 0, 10.4, 0, 0x2f7450).box(9, 0.6, 9, 0, 11.8, 0, 0xf2f6fa).box(6.2, 2.4, 6.2, 0, 13.2, 0, 0x2c6b4a).box(6.6, 0.6, 6.6, 0, 14.6, 0, 0xffffff).box(3, 2.4, 3, 0, 16, 0, 0xf2f6fa).geo();
   const bush = new Builder().box(4.2, 2.6, 4.2, 0, 1.3, 0, 0x3a9a62).box(3, 1.4, 3, 0.6, 3.1, -0.4, 0x45aa6e).geo();
   const rock = new Builder().ico(2.4, 0, 1.2, 0, 0x9a97a0, 1.2, 0.75, 1, 0, 0.3).ico(1.4, 1.9, 0.8, 0.8, 0x8a8790, 1, 0.8, 1, 0, 1).geo();

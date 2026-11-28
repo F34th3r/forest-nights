@@ -1,18 +1,24 @@
 // Procedural forest: deterministic from a seed so every player builds the same world.
-import { THREE, mat, tex, vcMat } from './gfx.js';
+import { THREE, mat, tex, vcMat, leafMat } from './gfx.js';
 import { C, KIDS } from './config.js';
 import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
 import * as P from './props.js';
 
 export const W = {
-  seed: 1, trees: [], chunks: new Map(), clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [],
+  seed: 1, trees: [], chunks: new Map(), clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [],
   stronghold: null, trader: null, fogR: C.FOG_R[1], fogShown: C.FOG_R[1], scene: null,
 };
-const CH = 96;
+const CH = 128;
 const ckey = (x, z) => Math.floor(x / CH) + ',' + Math.floor(z / CH);
 let geos, fogWall, fogRing, treeMat, dummy = new THREE.Object3D();
 
+function chunkAt(x, z) {
+  const k = ckey(x, z); let c = W.chunks.get(k);
+  if (!c) { const [cx, cz] = k.split(',').map(Number); c = { k, cx: (cx + 0.5) * CH, cz: (cz + 0.5) * CH, trees: [], group: new THREE.Group(), built: false }; W.chunks.set(k, c); if (W.scene && W.built) buildChunk(c); }
+  return c;
+}
+export function addStatic(o, x, z) { chunkAt(x, z).group.add(o); return o; }
 function tooClose(x, z, r) { for (const c of W.clear) if (dist(x, z, c.x, c.z) < r + c.r) return true; return false; }
 function place(rng, rmin, rmax, cr, tries = 60, angle = null) {
   for (let i = 0; i < tries; i++) {
@@ -27,7 +33,7 @@ export const loc = (s, lx, lz) => ({ x: s.x + lx * Math.cos(s.ry) + lz * Math.si
 
 export function generate(seed) {
   const rng = mulberry32(seed);
-  Object.assign(W, { seed, trees: [], clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], stronghold: null });
+  Object.assign(W, { seed, trees: [], clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], stronghold: null });
   W.chunks = new Map();
   W.clear.push({ x: 0, z: 0, r: C.CAMP_R });
   let chestId = 0;
@@ -50,6 +56,11 @@ export function generate(seed) {
     const cp = loc(c, -5.5 + rng() * 2, -4.5);
     chest(cp.x, cp.z, a < 110 ? 'common' : a < 270 ? (rng() < 0.6 ? 'good' : 'common') : (rng() < 0.35 ? 'gold' : 'good'), c.ry);
   });
+  // --- barns, tool sheds, watchtowers, wells
+  for (const [a, b] of [[150, 230], [250, 340], [360, 460], [480, 600]]) { const p = place(rng, a, b, 24); if (!p) continue; const s = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) }; W.barns.push(s); const cp = loc(s, 9, -7); chest(cp.x, cp.z, a < 300 ? 'good' : 'gold', s.ry); }
+  for (const [a, b] of [[64, 100], [120, 175], [190, 260], [280, 360], [380, 470], [490, 610]]) { const p = place(rng, a, b, 12); if (!p) continue; const s = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) * 1.6 }; W.sheds.push(s); if (a > 100) { const cp = loc(s, 4.5, 1.5); chest(cp.x, cp.z, a < 270 ? 'common' : 'good', s.ry); } }
+  for (const [a, b] of [[112, 170], [200, 262], [290, 360], [390, 475], [500, 610]]) { const p = place(rng, a, b, 9); if (!p) continue; const s = { x: p.x, z: p.z, ry: rng() * TAU }; W.towers.push(s); chest(p.x, p.z, a < 270 ? 'good' : 'gold', s.ry); }
+  for (const [a, b] of [[60, 100], [130, 175], [200, 262], [290, 360], [390, 475], [500, 610]]) { const p = place(rng, a, b, 6); if (p) W.wells.push({ x: p.x, z: p.z, ry: rng() * TAU }); }
   // --- cultist camps
   for (const [a, b] of [[150, 200], [230, 290], [300, 360], [370, 440], [450, 520], [540, 610], [400, 600]]) {
     const p = place(rng, a, b, 24); if (!p) continue;
@@ -87,7 +98,7 @@ export function generate(seed) {
 
 // ---------------------------------------------------------------------------- scene
 export function buildWorld(scene) {
-  W.scene = scene;
+  W.scene = scene; W.built = false;
   phys.clearPhys();
   geos = geos || P.treeGeos();
   treeMat = treeMat || vcMat;
@@ -108,15 +119,15 @@ export function buildWorld(scene) {
 
   // chunks
   for (const t of W.trees) {
-    const k = ckey(t.x, t.z); let c = W.chunks.get(k);
-    if (!c) { const [cx, cz] = k.split(',').map(Number); c = { k, cx: (cx + 0.5) * CH, cz: (cz + 0.5) * CH, trees: [], group: new THREE.Group(), built: false }; W.chunks.set(k, c); }
+    const c = chunkAt(t.x, t.z);
     t.chunk = c; c.trees.push(t);
     t.col = phys.addCircle(t.x, t.z, 1.25 * t.s, 40, { tag: 'tree' });
   }
   for (const c of W.chunks.values()) buildChunk(c);
+  W.built = true;
 
   // structures
-  const add = (o, s, y = 0) => { o.position.set(s.x, y, s.z); o.rotation.y = s.ry || 0; scene.add(o); return o; };
+  const add = (o, s, y = 0) => { o.position.set(s.x, y, s.z); o.rotation.y = s.ry || 0; addStatic(o, s.x, s.z); return o; };
   for (const c of W.cabins) {
     const m = add(P.makeCabin(c.v), c); c.mesh = m;
     const { W: w, D: d, H: h, T: t } = m.userData.size;
@@ -127,6 +138,19 @@ export function buildWorld(scene) {
     if (r.car) { add(P.makeCarWreck([0x8a3b2a, 0x3b6a8a, 0x6a6a3b][r.x > 0 ? (r.z > 0 ? 0 : 1) : 2]), r); phys.addBox(r.x, r.z, 5, 10.5, r.ry, 5); }
     else { add(P.makeRuin(), r); const a = loc(r, 0, -4), b = loc(r, -5, 0); phys.addBox(a.x, a.z, 10, 1.2, r.ry, 5); phys.addBox(b.x, b.z, 1.2, 8, r.ry, 3.4); }
   }
+  for (const s of W.barns) {
+    const m = add(P.makeBarn(), s), { W: w, D: d, H: h, T: t, door } = m.userData.size;
+    const wl = (lx, lz, ww, dd) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, h + 8); };
+    wl(0, -d / 2, w, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d); wl(-(w + door) / 4, d / 2, (w - door) / 2, t); wl((w + door) / 4, d / 2, (w - door) / 2, t);
+    for (const [lx, lz] of [[-10, -8], [-9.5, -3.6]]) { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, 4, 3, s.ry, 3, { cam: false }); }
+  }
+  for (const s of W.sheds) {
+    const m = add(P.makeShed(), s), { W: w, D: d } = m.userData.size;
+    const wl = (lx, lz, ww, dd) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, 8.5); };
+    wl(0, -d / 2, w, 0.6); wl(-w / 2, 0, 0.6, d); wl(w / 2, 0, 0.6, d); wl(-1, -3.6, 9, 2.6);
+  }
+  for (const s of W.towers) { add(P.makeWatchtower(), s); for (const [lx, lz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) { const q = loc(s, lx, lz); phys.addCircle(q.x, q.z, 0.7, 30, { cam: false }); } }
+  for (const s of W.wells) { add(P.makeWell(), s); phys.addCircle(s.x, s.z, 3.6, 3.4, { cam: false }); }
   for (const p of W.ponds) add(P.makePond(p.r), p);
   for (const cg of W.cages) {
     cg.mesh = add(P.makeCage(cg.def.color), cg);
@@ -134,8 +158,8 @@ export function buildWorld(scene) {
     cg.col = phys.addBox(cg.x, cg.z, 8, 8, cg.ry, 8, { tag: 'cage' });
   }
   for (const cc of W.cultCamps) {
-    for (let i = 0; i < 2 + cc.tier; i++) { const a = cc.ry + i * 2.1, t = P.makeCultTent(); t.position.set(cc.x + Math.cos(a) * 13, 0, cc.z + Math.sin(a) * 13); t.rotation.y = -a + Math.PI / 2; scene.add(t); phys.addCircle(t.position.x, t.position.z, 4, 6, { cam: false }); }
-    const a = P.makeAltar(); a.scale.setScalar(0.45); a.position.set(cc.x, 0, cc.z); scene.add(a); phys.addCircle(cc.x, cc.z, 2.6, 1.4);
+    for (let i = 0; i < 2 + cc.tier; i++) { const a = cc.ry + i * 2.1, t = P.makeCultTent(); t.position.set(cc.x + Math.cos(a) * 13, 0, cc.z + Math.sin(a) * 13); t.rotation.y = -a + Math.PI / 2; addStatic(t, cc.x, cc.z); phys.addCircle(t.position.x, t.position.z, 4, 6, { cam: false }); }
+    const a = P.makeAltar(); a.scale.setScalar(0.45); a.position.set(cc.x, 0, cc.z); addStatic(a, cc.x, cc.z); phys.addCircle(cc.x, cc.z, 2.6, 1.4);
   }
   if (W.stronghold) {
     const s = W.stronghold, L = 96, gap = 16;
@@ -144,22 +168,22 @@ export function buildWorld(scene) {
     const al = P.makeAltar(); al.position.set(s.x, 0, s.z); scene.add(al);
     for (const [lx, lz] of [[-30, -30], [30, -30], [-30, 28], [30, 28]]) { const p = loc(s, lx, lz), t = P.makeCultTent(); t.position.set(p.x, 0, p.z); t.rotation.y = s.ry; scene.add(t); }
   }
-  if (W.trader) { W.trader.mesh = add(P.makeTraderStall(), W.trader); W.trader.mesh.visible = false; }
+  if (W.trader) { const m = P.makeTraderStall(); m.position.set(W.trader.x, 0, W.trader.z); m.rotation.y = W.trader.ry; scene.add(m); W.trader.mesh = m; m.visible = false; }
   setFog(W.fogR, true);
 }
 
 function buildChunk(c) {
-  const mk = (geo, list, fn) => {
+  const mk = (geo, list, fn, material = treeMat) => {
     if (!list.length) return null;
-    const m = new THREE.InstancedMesh(geo, treeMat, list.length); m.castShadow = true; m.receiveShadow = true;
+    const m = new THREE.InstancedMesh(geo, material, list.length); m.castShadow = true; m.receiveShadow = true;
     list.forEach((t, i) => { fn(t, i, m); });
     m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); c.group.add(m); return m;
   };
   const set = (m, i, t, sy = 1, hide = false) => { dummy.position.set(t.x, 0, t.z); dummy.rotation.set(0, t.ry, 0); const s = hide ? 0.0001 : t.s; dummy.scale.set(s, s * sy, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
   c.trunk = mk(geos.trunk, c.trees, (t, i, m) => { t.ti = i; set(m, i, t); });
   const A = c.trees.filter((t) => t.type !== 1), B = c.trees.filter((t) => t.type === 1);
-  c.canA = mk(geos.canA, A, (t, i, m) => { t.ci = i; t.cm = 'canA'; set(m, i, t); });
-  c.canB = mk(geos.canB, B, (t, i, m) => { t.ci = i; t.cm = 'canB'; set(m, i, t); });
+  c.canA = mk(geos.canA, A, (t, i, m) => { t.ci = i; t.cm = 'canA'; set(m, i, t); }, leafMat);
+  c.canB = mk(geos.canB, B, (t, i, m) => { t.ci = i; t.cm = 'canB'; set(m, i, t); }, leafMat);
   c.set = set;
   // decorations: rocks, bushes, grass tufts
   const rng = mulberry32((W.seed * 31 + c.cx * 7 + c.cz * 13) | 0);
@@ -196,7 +220,7 @@ function applyFog() {
       const hide = t.r > r - 3, m = c[t.cm];
       c.set(c.trunk, t.ti, t, t.alive ? 1 : 0.09, hide); if (m) c.set(m, t.ci, t, 1, hide || !t.alive);
     }
-    c.trunk.instanceMatrix.needsUpdate = true; if (c.canA) c.canA.instanceMatrix.needsUpdate = true; if (c.canB) c.canB.instanceMatrix.needsUpdate = true;
+    if (c.trunk) c.trunk.instanceMatrix.needsUpdate = true; if (c.canA) c.canA.instanceMatrix.needsUpdate = true; if (c.canB) c.canB.instanceMatrix.needsUpdate = true;
     for (const m of [c.rocks, c.bushes, c.grass]) if (m) { m.userData.pts.forEach((p, i) => { dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, p.ry, 0); dummy.scale.setScalar(p.r > r - 2 ? 0.0001 : p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); m.instanceMatrix.needsUpdate = true; }
   }
 }
@@ -228,7 +252,7 @@ export function findTree(x, z, dx, dz, range) {
 // a falling tree visual (trunk + canopy tipping over)
 export function fallingTree(t, dirx, dirz) {
   const g = new THREE.Group();
-  const a = new THREE.Mesh(geos.trunk, treeMat), b = new THREE.Mesh(t.type === 1 ? geos.canB : geos.canA, treeMat); a.castShadow = b.castShadow = true;
+  const a = new THREE.Mesh(geos.trunk, treeMat), b = new THREE.Mesh(t.type === 1 ? geos.canB : geos.canA, leafMat); a.castShadow = b.castShadow = true;
   g.add(a, b); g.position.set(t.x, 0, t.z); g.scale.setScalar(t.s); g.rotation.y = t.ry;
   const pivot = new THREE.Group(); pivot.add(g); g.position.set(0, 0, 0); pivot.position.set(t.x, 0, t.z);
   const ax = new THREE.Vector3(dirz, 0, -dirx).normalize();
@@ -244,7 +268,8 @@ export function updateWorld(dt, cam, viewDist) {
   for (const c of W.chunks.values()) {
     const d = Math.hypot(c.cx - cam.x, c.cz - cam.z);
     c.group.visible = !c.inFog && d < viewDist + CH * 0.8;
-    if (c.grass) c.grass.visible = d < 170;
+    c.near = d < 150;
+    if (c.grass) c.grass.visible = d < 175;
   }
 }
 // green / grey patches for the paper map
