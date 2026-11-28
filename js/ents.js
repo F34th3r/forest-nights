@@ -1,0 +1,337 @@
+// Creatures and NPCs: visuals for everyone, AI on the host.
+import { THREE, Builder, cloneGLB, clipOf, tintModel, tex } from './gfx.js';
+import { Avatar } from './avatar.js';
+import { heldModel } from './items3d.js';
+import { C, ENEMIES, KIDS } from './config.js';
+import { G, bus, isHost, later } from './state.js';
+import { W, inPond } from './world.js';
+import * as phys from './phys.js';
+import { clamp, damp, angDiff, dist, TAU, lerp } from './util.js';
+
+export const ST = { IDLE: 0, WALK: 1, RUN: 2, ATTACK: 3, STUN: 4, DEAD: 5, FLEE: 6 };
+let scene;
+export function initEnts(sc) { scene = sc; }
+
+// ------------------------------------------------------------------ visuals
+function glbVis(name, scale, clips, tint, yOff = 0) {
+  const root = new THREE.Group(), m = cloneGLB(name, true);
+  if (!m) { root.add(new Builder().box(2, 2, 4, 0, 1, 0, 0x888888).mesh()); return { root }; }
+  m.scale.setScalar(scale); m.position.y = yOff; root.add(m);
+  if (tint) tintModel(m, tint);
+  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  const mixer = new THREE.AnimationMixer(m), acts = {};
+  for (const k in clips) { const c = clipOf(name, clips[k]); if (c) { acts[k] = mixer.clipAction(c); if (k === 'die' || k === 'attack') { acts[k].setLoop(THREE.LoopOnce); acts[k].clampWhenFinished = true; } } }
+  return { root, model: m, mixer, acts, cur: null };
+}
+function play(v, k, fade = 0.18, ts = 1) {
+  if (!v.acts) return; const a = v.acts[k] || v.acts.idle; if (!a) return;
+  a.timeScale = ts;
+  if (v.cur === a) return;
+  a.reset().fadeIn(fade).play(); if (v.cur) v.cur.fadeOut(fade); v.cur = a;
+}
+const CANIDS = { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', die: 'Death' };
+function bunnyVis() {
+  const root = new THREE.Group();
+  const body = new Builder().rbox(1.5, 1.4, 2.2, 0, 1.0, 0, 0xf2efe8, 0, 0, 0, 0.5).rbox(1.2, 1.2, 1.2, 0, 1.75, 1.0, 0xf7f4ee, 0, 0, 0, 0.45)
+    .rbox(0.32, 1.5, 0.22, -0.32, 2.9, 0.85, 0xf2efe8, -0.15, 0, 0.08, 0.12).rbox(0.32, 1.5, 0.22, 0.32, 2.9, 0.85, 0xf2efe8, -0.15, 0, -0.08, 0.12)
+    .box(0.16, 1.0, 0.06, -0.32, 2.9, 0.96, 0xf4b6c0, -0.15, 0, 0.08).box(0.16, 1.0, 0.06, 0.32, 2.9, 0.96, 0xf4b6c0, -0.15, 0, -0.08)
+    .sph(0.36, 0, 1.15, -1.15, 0xffffff).box(0.16, 0.2, 0.08, -0.3, 1.9, 1.6, 0x1c1c1e).box(0.16, 0.2, 0.08, 0.3, 1.9, 1.6, 0x1c1c1e).box(0.2, 0.14, 0.1, 0, 1.65, 1.62, 0xf08a9a)
+    .rbox(0.5, 0.4, 0.8, -0.5, 0.2, 0.5, 0xe9e5dc).rbox(0.5, 0.4, 0.8, 0.5, 0.2, 0.5, 0xe9e5dc).rbox(0.55, 0.45, 1.0, -0.55, 0.22, -0.6, 0xe9e5dc).rbox(0.55, 0.45, 1.0, 0.55, 0.22, -0.6, 0xe9e5dc).mesh();
+  root.add(body);
+  return { root, hop: body, t: Math.random() * 5 };
+}
+function humanVis(e) {
+  const def = ENEMIES[e.t];
+  let av;
+  if (e.t === 'kid') { const k = KIDS.find((q) => q.id === e.kid); av = new Avatar(k.skin, { scale: 0.62 }); const hat = new Builder().rbox(1.5, 0.7, 1.5, 0, 0, 0, k.color, 0, 0, 0, 0.3).cone(0.3, 0.6, 0.5, 0.5, 0, k.color, 0, 0, 0, 4).cone(0.3, 0.6, -0.5, 0.5, 0, k.color, 0, 0, 0, 4).mesh(); hat.position.set(0, 1.42, 0); hat.scale.setScalar(1 / 1.2); av.head.add(hat); }
+  else if (e.t === 'trader') { av = new Avatar('m'); }
+  else {
+    const big = e.t === 'juggernaut';
+    av = new Avatar('r', { scale: big ? 1.35 : 1, tint: big ? 0x8a2a2a : 0xd0484a });
+    // hood + mask
+    const hood = new Builder().cone(0.86, 1.3, 0, 0.75, -0.05, big ? 0x4a0f14 : 0x7a141c, 0, Math.PI / 4, 0, 4).box(1.36, 0.5, 1.36, 0, 0.12, 0, big ? 0x4a0f14 : 0x7a141c).box(0.9, 0.5, 0.06, 0, -0.3, 0.63, 0xe8e2d8).box(0.2, 0.14, 0.08, -0.22, -0.24, 0.66, 0x1c1c1e).box(0.2, 0.14, 0.08, 0.22, -0.24, 0.66, 0x1c1c1e).mesh();
+    hood.position.y = 1.05; av.head.add(hood);
+    av.setHeld(heldModel(e.t === 'crossbow_cultist' ? 'crossbow' : big ? 'morningstar' : 'old_axe'), 'w', e.t === 'crossbow_cultist' ? 'gun' : 'tool');
+  }
+  return { root: av.root, av };
+}
+function makeVis(e) {
+  switch (e.t) {
+    case 'wolf': return glbVis('wolf', 1.05, CANIDS);
+    case 'alpha': return glbVis('wolf', 1.42, CANIDS, (m) => { m.color.multiplyScalar(0.42); });
+    case 'bear': return glbVis('bear', 4.3, { idle: 'Idle', walk: 'Walk', run: 'Run' });
+    case 'stalker': {
+      const v = glbVis('stalker', 5.6, { idle: 'Idle', walk: 'Walk', run: 'Run' }, (m) => { m.color.multiplyScalar(0.62); });
+      const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff3020, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      eye.scale.set(2.6, 2.6, 1); eye.position.set(0, 9.6, 1.0); v.root.add(eye); v.eye = eye;
+      return v;
+    }
+    case 'bunny': return bunnyVis();
+    default: return humanVis(e);
+  }
+}
+const hpGeo = new THREE.PlaneGeometry(1, 1);
+function hpBar(e) {
+  const g = new THREE.Group(), bg = new THREE.Mesh(hpGeo, new THREE.MeshBasicMaterial({ color: 0x1a1a1a, depthTest: false, fog: false })), fg = new THREE.Mesh(hpGeo, new THREE.MeshBasicMaterial({ color: 0xf5253c, depthTest: false, fog: false }));
+  bg.scale.set(4.2, 0.55, 1); fg.scale.set(4, 0.38, 1); fg.position.z = 0.01; g.add(bg, fg); g.renderOrder = 15; bg.renderOrder = 15; fg.renderOrder = 16;
+  g.visible = false; g.userData.fg = fg; return g;
+}
+const HEIGHT = { wolf: 3.4, alpha: 4.4, bear: 6.6, stalker: 11, bunny: 3.6, juggernaut: 8 };
+
+export function spawnVis(e) {
+  e.vis = makeVis(e); e.vis.root.position.set(e.x, 0, e.z); e.vis.root.rotation.y = e.ry || 0;
+  e.bar = hpBar(e); e.bar.position.y = HEIGHT[e.t] || 6.3; e.vis.root.add(e.bar);
+  e.sx = e.x; e.sz = e.z; e.sry = e.ry || 0; e.animT = 0; e.flash = 0; e.deadT = 0;
+  scene.add(e.vis.root);
+}
+export function removeVis(e) { if (e.vis) { scene.remove(e.vis.root); e.vis = null; } }
+
+export function updateEntVisuals(dt, cam) {
+  for (const e of G.ents.values()) {
+    const v = e.vis; if (!v) continue;
+    // smooth towards the simulated / networked position
+    const k = isHost() ? 1 : Math.min(1, dt * 12);
+    e.sx += (e.x - e.sx) * k; e.sz += (e.z - e.sz) * k; e.sry += angDiff(e.sry, e.ry) * Math.min(1, dt * 12);
+    v.root.position.set(e.sx, e.y || 0, e.sz); v.root.rotation.y = e.sry;
+    const d = Math.hypot(e.sx - cam.x, e.sz - cam.z);
+    v.root.visible = d < 330 && Math.hypot(e.sx, e.sz) < W.fogShown + 4;
+    if (!v.root.visible) continue;
+    const st = e.st;
+    if (v.mixer) {
+      if (st === ST.DEAD) play(v, v.acts.die ? 'die' : 'idle', 0.1);
+      else if (st === ST.ATTACK) play(v, v.acts.attack ? 'attack' : 'run', 0.08, 1.6);
+      else if (st === ST.RUN || st === ST.FLEE) play(v, 'run', 0.15, e.t === 'bear' ? 1.25 : e.t === 'stalker' ? 1.5 : 1.1);
+      else if (st === ST.WALK) play(v, 'walk', 0.2, 1.1);
+      else play(v, 'idle', 0.25);
+      if (d < 220) v.mixer.update(dt);
+      // procedural extras: bear / stalker lunge, stun shake
+      if (v.model) {
+        const lunge = st === ST.ATTACK && !v.acts.attack ? Math.sin(Math.min(1, e.animT * 2.4) * Math.PI) : 0;
+        v.model.rotation.x = e.t === 'bear' ? -lunge * 0.5 : lunge * 0.45; v.model.position.z = lunge * 2.2;
+        v.model.rotation.z = st === ST.STUN ? Math.sin(e.animT * 40) * 0.08 : 0;
+        if (st === ST.DEAD && !v.acts.die) { v.model.rotation.z = Math.min(1.5, e.deadT * 4); }
+      }
+      if (v.eye) v.eye.material.opacity = st === ST.STUN ? 0.25 : 0.9;
+    } else if (v.av) {
+      const moving = st === ST.WALK || st === ST.RUN || st === ST.FLEE;
+      v.av.update(dt, { speed: moving ? (st === ST.WALK ? 9 : 17) : 0, onGround: true, down: st === ST.DEAD, sit: e.sit });
+      if (st === ST.ATTACK && e.animT < 0.05 && v.av.swingT < 0) v.av.swing(e.t === 'crossbow_cultist' ? 'shoot' : 'slash', 0.45);
+    } else if (v.hop) {
+      v.t += dt * (st === ST.FLEE ? 13 : st === ST.WALK ? 8 : 0);
+      v.hop.position.y = Math.abs(Math.sin(v.t)) * (st === ST.FLEE ? 1.2 : 0.6); v.hop.rotation.x = Math.sin(v.t * 2) * 0.12;
+      if (st === ST.DEAD) { v.hop.rotation.z = Math.min(1.5, e.deadT * 5); v.hop.position.y = 0.3; }
+    }
+    e.animT += dt;
+    if (st === ST.DEAD) { e.deadT += dt; if (e.deadT > 1.6) v.root.position.y = -(e.deadT - 1.6) * 3; }
+    // hit flash
+    if (e.flash > 0) { e.flash -= dt; const s = 1 + Math.max(0, e.flash) * 0.9; v.root.scale.set(s, 2 - s, s); } else v.root.scale.setScalar(1);
+    if (e.bar) { const show = e.hp < e.maxHp && st !== ST.DEAD && !ENEMIES[e.t]?.immortal && d < 120; e.bar.visible = show; if (show) { e.bar.quaternion.copy(cam.q).premultiply(v.root.quaternion.clone().invert()); const f = clamp(e.hp / e.maxHp, 0, 1); e.bar.userData.fg.scale.x = 4 * f; e.bar.userData.fg.position.x = -2 * (1 - f); } }
+  }
+}
+
+// ------------------------------------------------------------------ host AI
+let emit = () => {}, hurtPlayer = () => {}, dropLoot = () => {};
+export function setEntHooks(h) { emit = h.emit; hurtPlayer = h.hurt; dropLoot = h.loot; }
+
+export function spawnEnt(t, x, z, extra = {}) {
+  const def = ENEMIES[t] || { hp: 100, speed: 12, r: 1.4 };
+  const scale = 1 + Math.min(1.2, (G.day - 1) * 0.008);
+  const hp = def.immortal ? def.hp : Math.round(def.hp * (extra.hpMul || 1));
+  const e = { id: G.nextId++, t, x, z, ry: Math.random() * TAU, hp, maxHp: hp, st: ST.IDLE, home: { x, z }, think: Math.random(), atkT: 0, stun: 0, wanderT: 0, tgt: null, stuck: 0, ...extra };
+  emit({ e: 'ent', d: packEnt(e) });
+  Object.assign(G.ents.get(e.id), e);   // keep host-only fields on the live object
+  return G.ents.get(e.id);
+}
+export const packEnt = (e) => ({ id: e.id, t: e.t, x: +e.x.toFixed(1), z: +e.z.toFixed(1), ry: +(e.ry || 0).toFixed(2), hp: e.hp, maxHp: e.maxHp, st: e.st, kid: e.kid, sit: e.sit });
+
+function alivePlayers() { const a = []; for (const p of G.players.values()) if (!p.down && !p.gone) a.push(p); return a; }
+function nearestPlayer(e, list, maxD = 1e9, pred) {
+  let b = null, bd = maxD;
+  for (const p of list) { if (pred && !pred(p)) continue; const d = dist(e.x, e.z, p.x, p.z); if (d < bd) { bd = d; b = p; } }
+  return b ? { p: b, d: bd } : null;
+}
+const fireLit = () => G.fire.fuel > 0;
+export const safeR = () => (fireLit() ? C.FIRE_SAFE[G.fire.level] : 0);
+export function inLight(x, z) {
+  if (Math.hypot(x, z) < safeR()) return true;
+  for (const b of G.builds.values()) if (b.t === 'torch' && dist(x, z, b.x, b.z) < 26) return true;
+  return false;
+}
+function move(e, tx, tz, speed, dt, r) {
+  let dx = tx - e.x, dz = tz - e.z; const d = Math.hypot(dx, dz); if (d < 0.05) return 0;
+  dx /= d; dz /= d;
+  if (e.stuck > 0.5) { const s = e.sideDir || (e.sideDir = Math.random() < 0.5 ? 1 : -1); const ox = dx; dx = dx * 0.25 - dz * s; dz = dz * 0.25 + ox * s; if (e.stuck > 1.5) { e.stuck = 0; e.sideDir = 0; } }
+  const step = Math.min(d, speed * dt), px = e.x, pz = e.z;
+  e.x += dx * step; e.z += dz * step;
+  phys.resolve(e, r, 0, 5);
+  const lim = W.fogR - 4, rr = Math.hypot(e.x, e.z); if (rr > lim) { e.x *= lim / rr; e.z *= lim / rr; }
+  const moved = Math.hypot(e.x - px, e.z - pz);
+  if (moved < step * 0.35) e.stuck += dt; else if (e.stuck < 0.5) e.stuck = Math.max(0, e.stuck - dt * 2);
+  else e.stuck += dt;
+  e.ry += angDiff(e.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 10);
+  return moved;
+}
+function wander(e, dt, speed, range = 26) {
+  e.wanderT -= dt;
+  if (e.wanderT <= 0) { e.wanderT = 2 + Math.random() * 4; if (Math.random() < 0.6) { const a = Math.random() * TAU, r = Math.random() * range; e.wx = e.home.x + Math.cos(a) * r; e.wz = e.home.z + Math.sin(a) * r; } else e.wx = null; }
+  if (e.wx != null && dist(e.x, e.z, e.wx, e.wz) > 1.5) { move(e, e.wx, e.wz, speed, dt, 1.2); e.st = ST.WALK; } else e.st = ST.IDLE;
+}
+
+export function hostUpdateEnts(dt) {
+  const players = alivePlayers();
+  for (const e of G.ents.values()) {
+    if (!e.home) { e.home = { x: e.x, z: e.z }; e.think = 0; e.atkT = 0; e.stun = 0; e.wanderT = 0; e.stuck = 0; e.fleeT = 0; }
+    if (e.st === ST.DEAD) { e.deadT2 = (e.deadT2 || 0) + dt; if (e.deadT2 > 3) emit({ e: 'entGone', id: e.id }); continue; }
+    const def = ENEMIES[e.t];
+    if (e.stun > 0) { e.stun -= dt; e.st = ST.STUN; if (e.kx) { e.x += e.kx * dt; e.z += e.kz * dt; e.kx *= 0.86; e.kz *= 0.86; phys.resolve(e, 1.2, 0, 5); } if (e.stun > 0) continue; }
+    e.atkT -= dt;
+    if (e.t === 'kid') { kidAI(e, dt); continue; }
+    if (e.t === 'trader') { e.st = ST.IDLE; const n = nearestPlayer(e, players, 40); if (n) e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 4); continue; }
+    if (e.t === 'bunny') {
+      const n = nearestPlayer(e, players, 24);
+      if (n) { const a = Math.atan2(e.x - n.p.x, e.z - n.p.z); move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, def.flee, dt, 1); e.st = ST.FLEE; e.home.x = lerp(e.home.x, e.x, dt * 0.2); e.home.z = lerp(e.home.z, e.z, dt * 0.2); }
+      else wander(e, dt, def.speed * 0.5, 30);
+      continue;
+    }
+    if (e.t === 'stalker') { stalkerAI(e, dt, players, def); continue; }
+    // ---- generic hostile ----
+    const leash = e.leash || 170;
+    let tg = e.tgt ? G.players.get(e.tgt) : null;
+    if (tg && (tg.down || tg.gone || dist(e.x, e.z, tg.x, tg.z) > def.aggro * 1.8)) tg = null;
+    e.think -= dt;
+    if (!tg && e.think <= 0) {
+      e.think = 0.35;
+      const n = nearestPlayer(e, players, e.raid ? 400 : def.aggro);
+      if (n && (e.raid || dist(n.p.x, n.p.z, e.home.x, e.home.z) < leash)) tg = n.p;
+    }
+    e.tgt = tg ? tg.id : null;
+    if (e.windup > 0) {         // attack in progress
+      e.windup -= dt; e.st = ST.ATTACK;
+      if (e.windup <= 0 && tg) {
+        if (def.ranged) { bus.emit('hostFx', { k: 'bolt', x: e.x, y: 4.4, z: e.z, tx: e.aimX, ty: 3.5, tz: e.aimZ }); const aim = { x: e.aimX, z: e.aimZ }, id = tg.id, dmg = def.dmg, tt = dist(e.x, e.z, aim.x, aim.z) / 150; later(tt, () => { const p = G.players.get(id); if (p && !p.down && dist(p.x, p.z, aim.x, aim.z) < 4.2 && phys.lineClear(e.x, 4.4, e.z, p.x, 3.5, p.z, 'cage')) hurtPlayer(id, dmg, e.t); }); }
+        else if (dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 1.5 && Math.abs((tg.y || 0)) < 9) hurtPlayer(tg.id, def.dmg, e.t, e.x, e.z);
+      }
+      continue;
+    }
+    if (tg) {
+      const d = dist(e.x, e.z, tg.x, tg.z);
+      if (def.ranged) {
+        const want = 48;
+        if (d > want + 14) { move(e, tg.x, tg.z, def.speed, dt, def.r); e.st = ST.RUN; }
+        else if (d < want - 22) { const a = Math.atan2(e.x - tg.x, e.z - tg.z); move(e, e.x + Math.sin(a) * 10, e.z + Math.cos(a) * 10, def.speed, dt, def.r); e.st = ST.RUN; }
+        else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 8); }
+        if (d < def.atkRange && e.atkT <= 0 && phys.lineClear(e.x, 4.4, e.z, tg.x, 3.5, tg.z, 'cage')) { e.atkT = def.atkCd; e.windup = 0.55; e.animT = 0; e.aimX = tg.x + (tg.vx || 0) * 0.25; e.aimZ = tg.z + (tg.vz || 0) * 0.25; emitState(e, ST.ATTACK); }
+      } else if (d > def.atkRange) { move(e, tg.x, tg.z, def.speed, dt, def.r); e.st = ST.RUN; }
+      else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 10); if (e.atkT <= 0) { e.atkT = def.atkCd; e.windup = e.t === 'bear' || e.t === 'juggernaut' ? 0.5 : 0.32; e.animT = 0; emitState(e, ST.ATTACK); } }
+    } else if (e.raid) {      // raiders march on the camp
+      if (Math.hypot(e.x, e.z) > 22) { move(e, 0, 0, def.speed * 0.8, dt, def.r); e.st = ST.WALK; } else { e.home.x = 0; e.home.z = 0; wander(e, dt, def.speed * 0.5, 30); }
+    } else if (dist(e.x, e.z, e.home.x, e.home.z) > (e.guard != null ? 30 : 60)) { move(e, e.home.x, e.home.z, def.speed * 0.6, dt, def.r); e.st = ST.WALK; }
+    else wander(e, dt, def.speed * 0.4, e.guard != null ? 16 : 34);
+    // bear traps
+    for (const b of G.builds.values()) if (b.t === 'bear_trap' && !b.sprung && dist(e.x, e.z, b.x, b.z) < 2.6) { b.sprung = true; emit({ e: 'unbuild', id: b.id }); damageEnt(e, 80, null, 0, 0); e.stun = Math.max(e.stun, 3); break; }
+  }
+}
+function emitState(e, st) { e.st = st; emit({ e: 'entSt', id: e.id, st }); }
+
+function kidAI(e, dt) {
+  if (e.sit || e.caged) { e.st = ST.IDLE; return; }
+  const p = e.follow ? G.players.get(e.follow) : null;
+  if (!p || p.gone) { e.st = ST.IDLE; const n = nearestPlayer(e, alivePlayers(), 30); if (n) e.follow = n.p.id; return; }
+  const d = dist(e.x, e.z, p.x, p.z);
+  if (d > 7) { move(e, p.x, p.z, d > 40 ? 34 : 20, dt, 0.8); e.st = ST.RUN; } else e.st = ST.IDLE;
+  if (d > 140) { e.x = p.x - 4; e.z = p.z - 4; }
+  if (Math.hypot(e.x, e.z) < C.CAMP_R - 8) bus.emit('kidHome', e);
+}
+
+function stalkerAI(e, dt, players, def) {
+  const day = !G.night;
+  if (day) { // slink back into the fog
+    const a = Math.atan2(e.x, e.z); move(e, Math.sin(a) * (W.fogR + 20), Math.cos(a) * (W.fogR + 20), 44, dt, def.r); e.st = ST.RUN;
+    if (Math.hypot(e.x, e.z) > W.fogR - 8) emit({ e: 'entGone', id: e.id });
+    return;
+  }
+  e.resist = e.resist || 0; e.immune = (e.immune || 0) - dt;
+  // flashlights: a beam in the face stuns, then it backs off
+  if (e.immune <= 0 && e.fleeT <= 0) for (const p of players) {
+    if (!p.lightOn) continue;
+    const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz); if (d > (p.lightDist || 70) || d < 0.1) continue;
+    const dot = (dx * Math.sin(p.ry) + dz * Math.cos(p.ry)) / d;
+    if (dot > Math.cos((p.lightAng || 0.42) + 0.08)) { const hungry = !fireLit(); e.stun = Math.max(0.7, (hungry ? 1.2 : 2.6) * Math.pow(0.86, e.resist)); e.resist++; e.fleeT = 5; e.fleeFrom = { x: p.x, z: p.z }; e.immune = e.stun + 7; emitState(e, ST.STUN); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); return; }
+  }
+  if (e.fleeT > 0) { e.fleeT -= dt; const a = Math.atan2(e.x - e.fleeFrom.x, e.z - e.fleeFrom.z); move(e, e.x + Math.sin(a) * 30, e.z + Math.cos(a) * 30, def.speed * 0.9, dt, def.r); e.st = ST.RUN; return; }
+  if (e.windup > 0) { e.windup -= dt; e.st = ST.ATTACK; if (e.windup <= 0) { const tg = G.players.get(e.tgt); if (tg && !tg.down && dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 2 && !inLight(tg.x, tg.z)) hurtPlayer(tg.id, Math.min(85, def.dmg + G.day * 0.45), 'stalker', e.x, e.z); e.fleeT = 3.2; e.fleeFrom = { x: e.x + Math.sin(e.ry) * 5, z: e.z + Math.cos(e.ry) * 5 }; } return; }
+  const n = nearestPlayer(e, players, 1e9, (p) => !inLight(p.x, p.z));
+  const speed = Math.min(40, def.speed + G.day * 0.06) * (fireLit() ? 1 : 1.15);
+  if (n) {
+    e.tgt = n.p.id;
+    if (n.d > def.atkRange) { // never step into the light
+      const nx = e.x + (n.p.x - e.x) / n.d * 4, nz = e.z + (n.p.z - e.z) / n.d * 4;
+      if (inLight(nx, nz)) { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 6); }
+      else { move(e, n.p.x, n.p.z, n.d < 90 ? speed : speed * 0.75, dt, def.r); e.st = ST.RUN; }
+    } else if (e.atkT <= 0) { e.atkT = def.atkCd; e.windup = 0.45; e.animT = 0; emitState(e, ST.ATTACK); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); }
+  } else { // circle the firelight, watching
+    e.orbit = (e.orbit || Math.atan2(e.x, e.z)) + dt * 0.22 * (e.id % 2 ? 1 : -1);
+    const r = Math.max(safeR() + 14, 30); const tx = Math.sin(e.orbit) * r, tz = Math.cos(e.orbit) * r;
+    if (dist(e.x, e.z, tx, tz) > 3) { move(e, tx, tz, speed * 0.4, dt, def.r); e.st = ST.WALK; } else e.st = ST.IDLE;
+  }
+  if (inLight(e.x, e.z)) { const a = Math.atan2(e.x, e.z); move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, speed, dt, def.r); e.st = ST.RUN; }
+}
+
+export function damageEnt(e, dmg, by, kx = 0, kz = 0) {
+  const def = ENEMIES[e.t]; if (!def || e.st === ST.DEAD) return;
+  if (def.immortal) { emit({ e: 'entHit', id: e.id, hp: e.hp, imm: 1 }); return; }
+  e.hp -= dmg;
+  if (by) e.tgt = by;
+  if (e.hp <= 0) {
+    e.hp = 0; e.st = ST.DEAD; emit({ e: 'entDie', id: e.id, by });
+    dropLoot(e);
+  } else { e.kx = kx * 14; e.kz = kz * 14; e.stun = Math.max(e.stun, def.hp > 250 ? 0.08 : 0.22); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
+}
+
+// ------------------------------------------------------------------ population (host)
+let popT = 0;
+function randRing(rmin, rmax) { for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r = rmin + Math.random() * (rmax - rmin), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z)) continue; let ok = true; for (const p of G.players.values()) if (dist(x, z, p.x, p.z) < 75) ok = false; if (ok) return { x, z }; } return null; }
+export function hostPopulation(dt) {
+  popT -= dt; if (popT > 0) return; popT = 2.5;
+  const fr = W.fogR - 12, lvl = G.fire.level;
+  const count = (t, pred) => { let n = 0; for (const e of G.ents.values()) if (e.t === t && e.st !== ST.DEAD && (!pred || pred(e))) n++; return n; };
+  const wild = (e) => e.guard == null && !e.raid;
+  if (count('bunny') < 5 + lvl * 2) { const p = randRing(40, Math.min(fr, 260)); if (p) spawnEnt('bunny', p.x, p.z); }
+  if (fr > 125 && count('wolf', wild) < 1 + lvl) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }
+  if (fr > 275 && count('alpha', wild) < lvl - 2) { const p = randRing(265, fr); if (p) spawnEnt('alpha', p.x, p.z); }
+  if (fr > 390 && count('bear', wild) < lvl - 3) { const p = randRing(380, fr); if (p) spawnEnt('bear', p.x, p.z); }
+  // guards + camps appear once their part of the forest is revealed
+  for (const cg of W.cages) if (!cg.spawned && Math.hypot(cg.x, cg.z) < W.fogR - 4) {
+    cg.spawned = true;
+    if (G.kids[cg.id] === 0) { cg.def.guards.forEach((t, i) => { const a = i / cg.def.guards.length * TAU; spawnEnt(t, cg.x + Math.cos(a) * 16, cg.z + Math.sin(a) * 16, { guard: cg.idx, leash: 95 }); }); spawnEnt('kid', cg.x, cg.z, { kid: cg.id, caged: true }); }
+  }
+  W.cultCamps.forEach((cc, i) => {
+    if (cc.spawnDay != null && G.day - cc.spawnDay < 6) return;
+    if (Math.hypot(cc.x, cc.z) > W.fogR - 6) return;
+    for (const p of G.players.values()) if (dist(cc.x, cc.z, p.x, p.z) < 90 && cc.spawnDay != null) return;
+    if (count('cultist', (e) => e.camp === i) + count('crossbow_cultist', (e) => e.camp === i) > 0) return;
+    cc.spawnDay = G.day;
+    const n = 2 + cc.tier; for (let k = 0; k < n; k++) { const a = Math.random() * TAU; spawnEnt(k === n - 1 && cc.tier > 0 ? 'crossbow_cultist' : 'cultist', cc.x + Math.cos(a) * 9, cc.z + Math.sin(a) * 9, { camp: i, leash: 120 }); }
+    if (cc.tier === 2) spawnEnt('juggernaut', cc.x + 5, cc.z - 5, { camp: i, leash: 120 });
+  });
+  const s = W.stronghold;
+  if (s && !s.spawned && Math.hypot(s.x, s.z) < W.fogR - 10 && !G.strongholdClear) {
+    s.spawned = true;
+    for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; spawnEnt(k % 3 === 2 ? 'crossbow_cultist' : 'cultist', s.x + Math.cos(a) * 26, s.z + Math.sin(a) * 26, { fort: 1, leash: 150 }); }
+    spawnEnt('juggernaut', s.x + 8, s.z, { fort: 1, leash: 150 }); spawnEnt('juggernaut', s.x - 8, s.z, { fort: 1, leash: 150 });
+  }
+  if (s && s.spawned && !G.strongholdClear) { let left = 0; for (const e of G.ents.values()) if (e.fort && e.st !== ST.DEAD) left++; if (!left) bus.emit('fortClear'); }
+}
+export function spawnRaid() {
+  const n = clamp(2 + Math.floor(G.day / 6) + G.players.size, 3, 12), a0 = Math.random() * TAU, r = Math.min(W.fogR - 10, 150);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (Math.random() - 0.5) * 0.9, t = G.day >= 20 && i === 0 ? 'juggernaut' : (G.day >= 8 && i % 4 === 3 ? 'crossbow_cultist' : 'cultist');
+    spawnEnt(t, Math.cos(a) * (r + Math.random() * 14), Math.sin(a) * (r + Math.random() * 14), { raid: true });
+  }
+  return n;
+}
+export function spawnStalker() {
+  for (const e of G.ents.values()) if (e.t === 'stalker') return;
+  const a = Math.random() * TAU, r = Math.min(W.fogR - 8, 120);
+  spawnEnt('stalker', Math.cos(a) * r, Math.sin(a) * r, { fleeT: 0 });
+}

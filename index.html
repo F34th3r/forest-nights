@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Emberwood - survive the nights</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="assets/img/icon.png">
+<link rel="apple-touch-icon" href="assets/img/icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+<div id="stick"><div id="stickKnob"></div></div>
+
+<!-- ======================= HUD ======================= -->
+<div id="hud" class="hidden">
+  <div id="vignette"></div>
+  <div id="cold"></div>
+  <div id="topLeft">
+    <button id="btnMenu" class="chip" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <button id="btnBag" class="chip round" aria-label="Sack"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 3c3 1.5 5 4.6 5 8 0 3-2.2 5-7 5s-7-2-7-5c0-3.400 2-6.500 5-8z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M9.500 7h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <div id="roomChip" class="chip txt hidden"></div>
+  </div>
+  <div id="dayLabel">Day 1</div>
+  <div id="topRight">
+    <button id="btnMap" class="hidden" aria-label="Map"><span class="key">M</span><svg viewBox="0 0 64 64"><path d="M14 8c-5 0-6 5-3 7 3 2 3 5 1 8-3 5 2 8 1 13-1 5-4 6-2 11 1 4 6 8 12 8h28c6 0 6-7 2-9-3-2-2-6 0-9 3-4-2-8-1-13 1-4 4-6 2-11-1-3-5-5-10-5z" fill="#e9dcc0" stroke="#3a2f22" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 20c4-3 8 1 6 5s2 6 6 5 7 3 4 7-8 2-10 6" fill="none" stroke="#7a6a52" stroke-width="2.5" stroke-linecap="round"/><circle cx="40" cy="24" r="3" fill="#7a6a52"/></svg></button>
+    <div id="clock" class="hidden"><span id="clockIcon"></span><span id="clockTime">3:00</span></div>
+    <div id="compass" class="hidden"><div id="compassDial"><span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">W</span></div><div id="needle"></div></div>
+  </div>
+  <div id="bars">
+    <div class="bar hidden" id="barStamina"><i></i><span class="ic boots"></span></div>
+    <div class="bar hidden" id="barHp"><i></i><span class="ic drop"></span></div>
+    <div class="bar" id="barFood"><i></i><span class="ic fork"></span></div>
+    <div class="bar hidden" id="barBattery"><i></i><span class="ic batt"></span></div>
+  </div>
+  <div id="fireBar" class="hidden"><div id="fireText"></div><div id="fireTrack"><i id="fireFill"></i></div><div id="fuelTrack"><i id="fuelFill"></i></div></div>
+  <div id="splash"></div>
+  <div id="toasts"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="ammo" class="hidden"></div>
+  <div id="sackStrip" class="hidden"></div>
+  <div id="hotbar"></div>
+  <div id="gems"><span class="gemIcon"></span><b id="gemCount">0</b></div>
+  <div id="crosshair" class="hidden"></div>
+  <div id="downed" class="hidden"><h2>You are down</h2><p id="downedText">A teammate can revive you with a Bandage or MedKit.</p></div>
+  <div id="placeBar" class="hidden"><span id="placeName"></span><button id="btnPlace" class="btn green">Place</button><button id="btnRotate" class="btn">Rotate</button><button id="btnCancelPlace" class="btn red">Cancel</button></div>
+  <!-- touch buttons -->
+  <div id="tbtns">
+    <button id="tJump" class="tb" aria-label="Jump"><svg viewBox="0 0 48 48"><path d="M24 9l14 15h-8v8H18v-8h-8z" fill="#3aa340"/><rect x="18" y="35" width="12" height="3.500" rx="1.700" fill="#3aa340"/></svg></button>
+    <button id="tUse" class="tb">Swing</button>
+    <button id="tDrop" class="tb">Drop</button>
+    <button id="tSprint" class="tb">SPRINT</button>
+    <button id="tLock" class="tb" aria-label="Camera lock"><svg viewBox="0 0 48 48"><rect x="13" y="22" width="22" height="16" rx="4" fill="none" stroke="#8fd3ff" stroke-width="3.500"/><path d="M17 22v-5a7 7 0 0114 0v5" fill="none" stroke="#8fd3ff" stroke-width="3.500"/></svg></button>
+    <button id="tAct" class="tb hidden"></button>
+  </div>
+</div>
+
+<!-- ======================= panels ======================= -->
+<div id="mapPanel" class="overlay hidden"><div id="mapWrap"><canvas id="mapCanvas" width="640" height="640"></canvas></div><button id="mapClose" class="xbtn">X</button></div>
+
+<div id="craftPanel" class="overlay hidden">
+  <div class="panel wide">
+    <div class="panelHead"><h2 id="craftTitle">Crafting Bench</h2><div id="craftRes"></div><button class="xbtn small" data-close="craftPanel">X</button></div>
+    <div id="craftTiers"></div>
+    <div id="craftGrid"></div>
+    <div id="craftInfo"></div>
+  </div>
+</div>
+
+<div id="tradePanel" class="overlay hidden">
+  <div class="panel"><div class="panelHead"><h2>Pelt Trader</h2><button class="xbtn small" data-close="tradePanel">X</button></div><p class="sub">He swaps pelts from your sack for gear. Back again in a few days.</p><div id="tradeList"></div></div>
+</div>
+
+<div id="pausePanel" class="overlay hidden">
+  <div class="panel">
+    <div class="panelHead"><h2>Paused</h2><button class="xbtn small" data-close="pausePanel">X</button></div>
+    <div id="inviteBox" class="hidden"><div class="sub">Room code</div><div id="inviteCode"></div><button id="btnCopy" class="btn green">Copy invite link</button><div id="playersList"></div></div>
+    <div class="row"><label>Graphics</label><div class="seg" id="segQuality"><button data-v="low">Low</button><button data-v="med">Medium</button><button data-v="high">High</button></div></div>
+    <div class="row"><label>Sound</label><input type="range" id="volSfx" min="0" max="100" value="80"></div>
+    <div class="row"><label>Music</label><input type="range" id="volMusic" min="0" max="100" value="45"></div>
+    <div class="row"><label>Camera speed</label><input type="range" id="camSens" min="40" max="200" value="100"></div>
+    <div class="btnRow"><button class="btn" id="btnHelp">How to play</button><button class="btn red" id="btnLeave">Leave game</button></div>
+  </div>
+</div>
+
+<div id="helpPanel" class="overlay hidden">
+  <div class="panel wide"><div class="panelHead"><h2>How to play</h2><button class="xbtn small" data-close="helpPanel">X</button></div>
+  <div class="help">
+    <p><b>Goal:</b> keep the campfire burning, find the four missing kids and survive until Day 99.</p>
+    <p><b>Campfire:</b> chop trees and drop Logs, Coal and Fuel into the fire. Feeding it levels it up, which pushes the fog back and reveals more forest.</p>
+    <p><b>Sack:</b> tap things on the ground to store them. Drop them next to the Grinder to turn them into Wood and Scrap for the Crafting Bench.</p>
+    <p><b>Night:</b> something hunts in the dark. It will not step into the firelight, and a flashlight in its face makes it back off.</p>
+    <p><b>Food:</b> hunt bunnies and wolves, cook the meat next to the fire, grow carrots, pick berries.</p>
+    <p><b>Beds and kids:</b> every bed you build and every kid you bring home adds +1 day per night.</p>
+    <p class="keys"><b>Keyboard:</b> WASD move · Space jump · Shift sprint · hold right mouse to look · wheel zoom · click use tool · E interact · Q drop · 1-9 hotbar · M map · F flashlight</p>
+  </div></div>
+</div>
+
+<div id="overPanel" class="overlay dark hidden"><div class="panel center"><h1 id="overTitle">Everyone is down</h1><p id="overText"></p><div class="btnRow"><button class="btn green" id="btnRetry">Try again from this morning</button><button class="btn" id="btnOverLeave">Main menu</button></div></div></div>
+
+<!-- ======================= main menu ======================= -->
+<div id="menu">
+  <div id="menuShade"></div>
+  <div id="menuInner">
+    <div id="logo"><span class="l1">EMBERWOOD</span><span class="l2">keep the fire alive · find the lost kids · survive 99 days</span></div>
+    <div id="menuCols">
+      <div class="card" id="cardChar">
+        <h3>Your camper</h3>
+        <div id="skinRow"><button id="skinPrev" class="arrow">‹</button><canvas id="skinCanvas" width="300" height="340"></canvas><button id="skinNext" class="arrow">›</button></div>
+        <input id="nameInput" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="card" id="cardClass"><h3>Class <span id="menuGems"><span class="gemIcon"></span><b>0</b></span></h3><div id="classList"></div></div>
+      <div class="card" id="cardPlay">
+        <h3>Play</h3>
+        <button class="btn big green" id="btnHost">Host a camp</button>
+        <div class="joinRow"><input id="codeInput" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn big" id="btnJoin">Join</button></div>
+        <button class="btn big" id="btnSolo">Play alone</button>
+        <button class="btn big hidden" id="btnContinue">Continue (Day <span id="contDay">1</span>)</button>
+        <div id="menuStatus"></div>
+        <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnCredits">Credits</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="creditsPanel" class="overlay hidden"><div class="panel wide"><div class="panelHead"><h2>Credits</h2><button class="xbtn small" data-close="creditsPanel">X</button></div><div class="help" id="creditsText"></div></div></div>
+<div id="loading"><div id="loadBox"><div class="l1">EMBERWOOD</div><div id="loadTrack"><i id="loadFill"></i></div><div id="loadText">Lighting the fire...</div></div></div>
+<div id="rotate"><div>Turn your phone sideways</div></div>
+<script src="lib/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
