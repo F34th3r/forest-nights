@@ -18,16 +18,27 @@ import { ST } from './ents.js';
 export const icons = {}, whiteIcons = {}, skinPics = {};
 
 // ------------------------------------------------------------------ icon rendering (one throw-away WebGL context)
-export function renderIcons() {
-  const S = 128, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(S, S); r.setClearColor(0, 0);
+export function renderIcons(r) {
+  // Icons are drawn with the main renderer into an off-screen target and read back as pixels.
+  // (No second WebGL canvas: some phones return blank images from those.)
+  const S = 128, SS = 256, rt = new THREE.WebGLRenderTarget(SS, SS, { depthBuffer: true });
   const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 2.0)); const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(2, 5, 4); sc.add(dl);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 500), white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.55 });
+  const buf = new Uint8Array(SS * SS * 4), big = document.createElement('canvas'), small = document.createElement('canvas'); big.width = big.height = SS; small.width = small.height = S;
+  const bg = big.getContext('2d'), sg = small.getContext('2d'), img = bg.createImageData(SS, SS), lut = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) { const c = i / 255; lut[i] = Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); }
+  const oldClear = new THREE.Color(); r.getClearColor(oldClear); const oldAlpha = r.getClearAlpha(), oldShadow = r.shadowMap.enabled;
+  r.shadowMap.enabled = false; r.setClearColor(0x000000, 0);
   const shoot = (obj, o = {}) => {
     const g = new THREE.Group(); g.add(obj); sc.add(g);
     const b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), rad = Math.max(s.x, s.y, s.z) * 0.5 + 0.01, d = rad / Math.tan(15 * Math.PI / 180) * (o.zoom || 1.12);
     const a = o.ang ?? 0.6, e = o.elev ?? 0.42; cam.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d); cam.lookAt(c);
-    sc.overrideMaterial = o.white ? white : null; r.render(sc, cam); sc.remove(g); sc.overrideMaterial = null;
-    return r.domElement.toDataURL('image/png');
+    sc.overrideMaterial = o.white ? white : null; r.setRenderTarget(rt); r.clear(); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, SS, SS, buf); r.setRenderTarget(null); sc.remove(g); sc.overrideMaterial = null;
+    // flip rows, linear -> sRGB
+    const d8 = img.data;
+    for (let y = 0; y < SS; y++) { const src = (SS - 1 - y) * SS * 4, dst = y * SS * 4; for (let x = 0; x < SS * 4; x += 4) { d8[dst + x] = lut[buf[src + x]]; d8[dst + x + 1] = lut[buf[src + x + 1]]; d8[dst + x + 2] = lut[buf[src + x + 2]]; d8[dst + x + 3] = buf[src + x + 3]; } }
+    bg.putImageData(img, 0, 0); sg.clearRect(0, 0, S, S); sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = 'high'; sg.drawImage(big, 0, 0, S, S);
+    return small.toDataURL('image/png');
   };
   for (const id in ITEMS) {
     const d = ITEMS[id];
@@ -43,7 +54,7 @@ export function renderIcons() {
     icons['r_' + rc.id] = shoot(o, { ang: 0.7, elev: 0.5 });
   }
   for (const s of SKINS) { const av = new Avatar(s); av.update(0.016, { speed: 0, onGround: true }); skinPics[s] = shoot(av.root, { ang: 0.45, elev: 0.18, zoom: 1.05 }); }
-  r.dispose(); r.forceContextLoss && r.forceContextLoss();
+  r.setRenderTarget(null); r.setClearColor(oldClear, oldAlpha); r.shadowMap.enabled = oldShadow; rt.dispose();
 }
 
 // ------------------------------------------------------------------ toasts / splash

@@ -264,7 +264,7 @@ async function boot() {
   await Promise.all([...models.map(([n, f]) => loadGLB(n, `assets/models/${f}.glb`).then(() => { done++; ui.setLoad(0.05 + 0.75 * done / models.length, 'Gathering firewood...'); })), document.fonts ? Promise.all([document.fonts.load("20px 'Gochi Hand'"), document.fonts.load("20px 'Patrick Hand'"), document.fonts.load('800 20px Nunito')]).catch(() => {}) : null]);
   ui.setLoad(0.85, 'Lighting the fire...');
   await new Promise((r) => setTimeout(r, 30));
-  ui.renderIcons();
+  ui.renderIcons(renderer);
   initLogic(scene); inv.initInv(scene); initInput($('touch')); wireFx();
   ui.initUI(handlers); ui.initMenu(handlers);
   resetState((Math.random() * 1e9) | 0, 'solo');
@@ -273,6 +273,17 @@ async function boot() {
   ui.setLoad(1, 'Ready'); ui.showMenu(true); music('music_menu');
   frame();
   setTimeout(() => ui.hideLoading(), 150);
+  $('verLabel').textContent = 'v' + VERSION;
+  // If a newer build has been published, reload onto it (the query string forces a fresh page).
+  const checkUpdate = async () => {
+    try {
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+      const v = (await r.json()).v; if (!v || v === VERSION) return;
+      if (menuMode) { const q = new URLSearchParams(location.search); q.set('u', v); location.replace(location.pathname + '?' + q.toString()); }
+      else if (!window.__told) { window.__told = true; toast('A new version is out. Leave the game and reopen it to update.', 'gold'); }
+    } catch (e) { /* offline */ }
+  };
+  if (!new URLSearchParams(location.search).get('mock')) { checkUpdate(); setInterval(checkUpdate, 180000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); }); }
   let retry = false; try { retry = sessionStorage.getItem('emberwood.retry') === '1'; sessionStorage.removeItem('emberwood.retry'); } catch (e) { /* ignore */ }
   if (retry && readSave(MORNING)) handlers.cont(true);
   addEventListener('beforeunload', () => saveGame(false));

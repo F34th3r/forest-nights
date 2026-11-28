@@ -25,7 +25,7 @@ Controls on touch: left thumb moves (dynamic thumbstick), drag anywhere else to 
 
 ## Tech
 
-Plain ES modules, no build step. three.js for rendering, PeerJS for multiplayer. Everything is static files, so it runs from GitHub Pages.
+Source is plain ES modules in `js/`. The published page loads one bundled file (`app.<hash>.js`, built with esbuild) so a visit never mixes old and new code. three.js for rendering, PeerJS for multiplayer. Everything is static files, so it runs from GitHub Pages.
 
 Movement and camera use the default Roblox humanoid constants (walk speed 16 studs/s, jump power 50, gravity 196.2, camera distance 12.5, FOV 70, same touch sensitivities and thumbstick/jump button layout).
 

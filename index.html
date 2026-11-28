@@ -10,8 +10,7 @@
 <meta name="theme-color" content="#101418">
 <link rel="icon" href="assets/img/icon.png">
 <link rel="apple-touch-icon" href="assets/img/icon.png">
-<link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+<link rel="stylesheet" href="style.cb485edde9.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -123,7 +122,7 @@
         <button class="btn big" id="btnSolo">Play alone</button>
         <button class="btn big hidden" id="btnContinue">Continue (Day <span id="contDay">1</span>)</button>
         <div id="menuStatus"></div>
-        <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnCredits">Credits</button></div>
+        <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnCredits">Credits</button><span class="link" id="verLabel" style="text-decoration:none"></span></div>
       </div>
     </div>
   </div>
@@ -131,7 +130,7 @@
 <div id="creditsPanel" class="overlay hidden"><div class="panel wide"><div class="panelHead"><h2>Credits</h2><button class="xbtn small" data-close="creditsPanel">X</button></div><div class="help" id="creditsText"></div></div></div>
 <div id="loading"><div id="loadBox"><div class="l1">EMBERWOOD</div><div id="loadTrack"><i id="loadFill"></i></div><div id="loadText">Lighting the fire...</div></div></div>
 <div id="rotate"><div>Turn your phone sideways</div></div>
-<script src="lib/peerjs.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script src="lib/peerjs.min.js?v=1.5.5"></script>
+<script type="module" src="app.6e3d2100af.js"></script>
 </body>
 </html>
