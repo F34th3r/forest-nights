@@ -57,10 +57,12 @@ export function rebuildFirePile(pile, deco, level, lit = true) {
   const L = (...a) => pile.add(logAB(...a));
   const stones = (n, r, s, y = 0.5) => { const b = new Builder(); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + (i % 2) * 0.15; b.ico(s * (0.85 + (i % 3) * 0.15), Math.cos(a) * r, y, Math.sin(a) * r, [0xeadcdc, 0xd9c6c8, 0xf2e8e6, 0xcdb9bc][i % 4], 1.3, 0.75, 1.1, 0, i); } deco.add(PL(b)); };
   const teepee = (n, rad, top, r) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + 0.3; L(Math.cos(a) * rad, r * 0.6, Math.sin(a) * rad, Math.cos(a) * 0.35, top, Math.sin(a) * 0.35, r, !lit); } };
-  if (level <= 1) {                                         // a cross of fresh logs
-    L(-3, 0.75, -1.6, 3, 0.75, 1.6, 0.75, !lit); L(-3, 1.4, 1.6, 3, 1.4, -1.6, 0.75, !lit); L(-0.8, 0.72, -2.8, 0.9, 0.72, 2.6, 0.7, !lit);
+  if (!lit) {                                               // a cross of cold logs
+    L(-3, 0.75, -1.6, 3, 0.75, 1.6, 0.75, true); L(-3, 1.4, 1.6, 3, 1.4, -1.6, 0.75, true); L(-0.8, 0.72, -2.8, 0.9, 0.72, 2.6, 0.7, true);
+  } else if (level <= 1) {                                  // a small teepee of fresh logs
+    teepee(5, 2.5, 4.8, 0.75);
   } else if (level === 2) {
-    teepee(4, 2.6, 4.6, 0.75); stones(6, 5.2, 0.95);
+    teepee(6, 2.8, 5.4, 0.8); stones(6, 5.2, 0.95); L(-8, 0.8, 2.5, -5, 0.8, 6, 0.8);
   } else if (level <= 4) {                                  // teepee + pale stone ring + a spare log
     const s = level === 3 ? 1 : 1.2; teepee(level === 3 ? 6 : 8, 3 * s, 5.8 * s, 0.8 * s); stones(level === 3 ? 9 : 12, 6.2 * s, 1.25 * s, 0.55);
     L(-9 * s, 0.85, 3.5, -6.4 * s, 0.85, 7.6, 0.85);

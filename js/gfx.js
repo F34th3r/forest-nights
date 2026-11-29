@@ -22,25 +22,30 @@ function canvasTex(w, h, draw, repeat = true) {
 export const tex = {};
 export function makeTextures() {
   const rng = mulberry32(7);
+  // Roblox-style grass: mid green with dense tiny clover flecks and the odd tan speck
   tex.grass = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#2fb62c'; g.fillRect(0, 0, w, h);
-    // soft blotches
-    for (let i = 0; i < 26; i++) {
-      const x = rng() * w, y = rng() * h, r = 20 + rng() * 46;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      const c = rng() < 0.5 ? '56,196,44' : '34,160,38';
-      gr.addColorStop(0, `rgba(${c},0.38)`); gr.addColorStop(1, `rgba(${c},0)`);
-      g.fillStyle = gr;
+    g.fillStyle = '#4f9a3a'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 18; i++) {
+      const x = rng() * w, y = rng() * h, r = 24 + rng() * 50, gr = g.createRadialGradient(x, y, 0, x, y, r), c = rng() < 0.5 ? '70,140,50' : '86,160,62';
+      gr.addColorStop(0, `rgba(${c},0.35)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr;
       for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.setTransform(1, 0, 0, 1, ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); }
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
-    // speckles (the bright flecked look)
-    const cols = ['#79d94a', '#5fd03e', '#1f9a2a', '#9be060', '#27a52d', '#c6ea7a'];
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = cols[(rng() * cols.length) | 0]; g.globalAlpha = 0.35 + rng() * 0.5;
-      const s = rng() < 0.85 ? 1 : 2; g.fillRect((rng() * w) | 0, (rng() * h) | 0, s, s);
-    }
+    const cols = ['#3f8a30', '#5aa844', '#356f28', '#66b04c', '#4a9638', '#2f6a26'];
+    for (let i = 0; i < 5200; i++) { g.fillStyle = cols[(rng() * cols.length) | 0]; g.globalAlpha = 0.55 + rng() * 0.45; const x = (rng() * w) | 0, y = (rng() * h) | 0; if (rng() < 0.5) { g.fillRect(x, y, 2, 1); g.fillRect(x, y + 1, 1, 1); } else g.fillRect(x, y, 1, 2); }
+    for (let i = 0; i < 160; i++) { g.fillStyle = rng() < 0.6 ? '#a8955a' : '#8a7a46'; g.globalAlpha = 0.7; g.fillRect((rng() * w) | 0, (rng() * h) | 0, 2, 2); }
     g.globalAlpha = 1;
+  });
+  // leaf blocks + bark (greyscale, multiplied with the vertex colours)
+  tex.leaf = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#e2e2e2'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) { const v = (160 + rng() * 95) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.globalAlpha = 0.6 + rng() * 0.4; const x = (rng() * w) | 0, y = (rng() * h) | 0, s = rng() < 0.7 ? 1 : 2; g.fillRect(x, y, s + 1, s); }
+    g.globalAlpha = 1;
+  });
+  tex.bark = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#ececec'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const x = rng() * w, v = (150 + rng() * 100) | 0; g.fillStyle = `rgba(${v},${v},${v},0.55)`; g.fillRect(x, 0, 1 + rng() * 3, h); }
+    for (let i = 0; i < 400; i++) { const v = (110 + rng() * 140) | 0; g.fillStyle = `rgba(${v},${v},${v},0.5)`; g.fillRect((rng() * w) | 0, (rng() * h) | 0, 1, 3 + rng() * 6); }
   });
   tex.dirt = canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#7a4a2c'; g.fillRect(0, 0, w, h);
@@ -95,6 +100,7 @@ export function makeTextures() {
     gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
     g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
   }, false);
+  leafMat.map = tex.leaf; leafMat.needsUpdate = true; trunkMat.map = tex.bark; trunkMat.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- materials
@@ -121,7 +127,7 @@ export const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const vcMatFlat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export const vcGlow = new THREE.MeshBasicMaterial({ vertexColors: true });
 // Leaf material: canopies dissolve (screen-door) above the player and along the line camera -> player.
-export const leafFade = { uA: { value: new THREE.Vector2(1e5, 1e5) }, uB: { value: new THREE.Vector2(1e5, 1e5) }, uR: { value: 15 }, uY: { value: 0 } };
+export const leafFade = { uA: { value: new THREE.Vector2(1e5, 1e5) }, uB: { value: new THREE.Vector2(1e5, 1e5) }, uR: { value: 26 }, uY: { value: 0 } };
 export const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 leafMat.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, leafFade);
@@ -172,6 +178,13 @@ export class Builder {
   }
 }
 
+// planar UVs from world-space position, so big blocks get a fine, even texture (Roblox material look)
+export function boxUV(geo, S = 8) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); if (ay > 0.5) { uv[i * 2] = x / S; uv[i * 2 + 1] = z / S; } else if (ax > 0.5) { uv[i * 2] = z / S; uv[i * 2 + 1] = y / S; } else { uv[i * 2] = x / S; uv[i * 2 + 1] = y / S; } }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
+}
+export const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export function shadowed(o, cast = true, recv = true) { o.traverse((c) => { if (c.isMesh) { c.castShadow = cast; c.receiveShadow = recv; } }); return o; }
 
 // ---------------------------------------------------------------- GLB models

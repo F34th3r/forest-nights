@@ -1,5 +1,5 @@
 // Structures and world props (all original, built from primitives).
-import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel, glb } from './gfx.js';
+import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel, glb, boxUV } from './gfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logMesh } from './items3d.js';
 import { makeFlame, makeWater, makeSmoke } from './shaders.js';
@@ -330,11 +330,14 @@ export function makeCarWreck(c = 0x8a3b2a) {
 
 // ------------------------------------------------------------------ nature
 export function treeGeos() {
-  const trunk = new Builder().cyl(0.95, 1.3, 15, 0, 7.5, 0, 0xa87a52, 0, 0, 0, 7).cyl(1.55, 1.8, 0.9, 0, 0.45, 0, 0x94683f, 0, 0, 0, 7).geo();
-  const leaf = [0x3f9a48, 0x48a852, 0x378c40, 0x52b45a];
-  const canA = new Builder().box(10.5, 3.4, 10.5, 0, 16, 0, leaf[0]).box(14, 2.8, 8.5, 0.4, 13.2, 0.3, leaf[2]).box(8.5, 2.8, 14, -0.3, 13.6, -0.4, leaf[1]).box(7, 2.8, 7, 0.3, 19, -0.2, leaf[3]).box(4, 1.8, 4, 0, 21.2, 0, leaf[1]).geo();
-  const canB = new Builder().box(12, 2.6, 12, 0, 11.2, 0, leaf[2]).box(9.4, 2.6, 9.4, 0, 13.8, 0, leaf[0]).box(7, 2.6, 7, 0, 16.4, 0, leaf[1]).box(4.6, 2.6, 4.6, 0, 19, 0, leaf[0]).box(2.4, 2.8, 2.4, 0, 21.6, 0, leaf[3]).geo();
-  const canSnow = new Builder().box(11, 2.4, 11, 0, 7.6, 0, 0x2c6b4a).box(11.4, 0.6, 11.4, 0, 9.0, 0, 0xf2f6fa).box(8.6, 2.4, 8.6, 0, 10.4, 0, 0x2f7450).box(9, 0.6, 9, 0, 11.8, 0, 0xf2f6fa).box(6.2, 2.4, 6.2, 0, 13.2, 0, 0x2c6b4a).box(6.6, 0.6, 6.6, 0, 14.6, 0, 0xffffff).box(3, 2.4, 3, 0, 16, 0, 0xf2f6fa).geo();
+  // giant blocky forest trees: a thick square trunk with a stepped root base, branches, and huge leaf slabs far overhead
+  const TR = 0x8e5e4a, TD = 0x77493a, L = [0x4f8a40, 0x5a9648, 0x467d3a, 0x64a04e];
+  const trunk = boxUV(new Builder().box(5, 38, 5, 0, 19, 0, TR).box(7.4, 2.2, 7.4, 0, 1.1, 0, TD).box(6.2, 2.4, 6.2, 0, 3.2, 0, TD)
+    .box(2.6, 2.6, 3.4, 4.2, 1.3, 0.6, TD, 0, 0.1).box(2.6, 2.2, 3.0, -4.0, 1.1, -0.8, TD, 0, -0.2).box(3.2, 2.4, 2.6, 0.4, 1.2, 4.1, TD, 0, 0.15).box(3.0, 2.0, 2.4, -0.8, 1.0, -4.0, TD, 0, -0.1)
+    .box(12, 1.8, 1.8, 6, 31, 0, TR, 0, 0, 0.35).box(1.8, 1.8, 11, -0.6, 33, -5.5, TR, -0.35, 0, 0).box(10, 1.6, 1.6, -5, 34, 1, TR, 0, 0.3, -0.3).geo(), 6);
+  const canA = boxUV(new Builder().box(26, 6, 22, 0, 37, 0, L[0]).box(20, 5, 28, 4, 41, -2, L[1]).box(30, 5, 14, -3, 34, 5, L[2]).box(15, 5, 15, 1, 45, 1, L[3]).box(12, 4, 12, 9, 32.5, -8, L[1]).box(11, 4, 10, -10, 39, -9, L[2]).geo(), 9);
+  const canB = boxUV(new Builder().box(17, 6.5, 17, 0, 21, 0, L[2]).box(14, 6, 14, 0, 27, 0, L[0]).box(11, 6, 11, 0, 33, 0, L[1]).box(8, 6, 8, 0, 39, 0, L[0]).box(5, 6, 5, 0, 45, 0, L[3]).box(2.5, 4, 2.5, 0, 50, 0, L[1]).geo(), 9);
+  const canSnow = boxUV(new Builder().box(11, 2.4, 11, 0, 7.6, 0, 0x2c6b4a).box(11.4, 0.6, 11.4, 0, 9.0, 0, 0xf2f6fa).box(8.6, 2.4, 8.6, 0, 10.4, 0, 0x2f7450).box(9, 0.6, 9, 0, 11.8, 0, 0xf2f6fa).box(6.2, 2.4, 6.2, 0, 13.2, 0, 0x2c6b4a).box(6.6, 0.6, 6.6, 0, 14.6, 0, 0xffffff).box(3, 2.4, 3, 0, 16, 0, 0xf2f6fa).geo().scale(2.3, 2.6, 2.3), 9);
   const bush = new Builder().box(4.2, 2.6, 4.2, 0, 1.3, 0, 0x3a9a62).box(3, 1.4, 3, 0.6, 3.1, -0.4, 0x45aa6e).geo();
   const rock = new Builder().ico(2.4, 0, 1.2, 0, 0x9a97a0, 1.2, 0.75, 1, 0, 0.3).ico(1.4, 1.9, 0.8, 0.8, 0x8a8790, 1, 0.8, 1, 0, 1).geo();
   const grass = new Builder().box(0.16, 1.0, 0.16, 0, 0.5, 0, 0x6fd84c, 0, 0, 0.2).box(0.16, 1.3, 0.16, 0.3, 0.65, 0.1, 0x7fe25a, 0, 0, -0.14).box(0.16, 0.8, 0.16, -0.3, 0.4, -0.15, 0x5fcc42, 0.2, 0, 0.32).box(0.16, 1.1, 0.16, 0.08, 0.55, 0.34, 0x86e660, -0.26, 0, 0).geo();

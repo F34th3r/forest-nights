@@ -1,5 +1,5 @@
 // Biome structures, resource nodes and decorations (all original, built from primitives).
-import { THREE, Builder, mat, tex, vcMat, vcGlow } from './gfx.js';
+import { THREE, Builder, mat, tex, vcMat, vcGlow, boxUV } from './gfx.js';
 import { makeWater } from './shaders.js';
 import { textSprite } from './props.js';
 import { makeCabin2 } from './camp2.js';
@@ -26,7 +26,7 @@ export function biomeTreeGeos() {
   // corrupted: dead twisted branches with dull purple tufts
   const canC = new Builder().box(1.2, 9, 1.2, 1.4, 14, 0, 0x2a1e2e, 0, 0, -0.45).box(1.0, 8, 1.0, -1.6, 14.5, 0.4, 0x2a1e2e, 0.2, 0, 0.5).box(0.9, 7, 0.9, 0, 16, -1.6, 0x2a1e2e, -0.5, 0, 0)
     .box(4.4, 2.2, 4.4, 4.8, 18, 0, 0x4a2a5e).box(4, 2, 4, -5, 18.5, 1, 0x3e2250).box(3.6, 1.8, 3.6, 0, 19.8, -4.6, 0x55306a).box(3, 2, 3, 0, 15.6, 0, 0x3a2148).geo();
-  return { canJ, canC };
+  return { canJ: boxUV(canJ.scale(2.2, 2.3, 2.2), 9), canC: boxUV(canC.scale(2.2, 2.3, 2.2), 9) };
 }
 
 // ---------------------------------------------------------------- snow

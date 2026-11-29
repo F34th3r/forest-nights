@@ -63,7 +63,7 @@ function plantedTree(b) {
   ptGeos = ptGeos || PR.treeGeos();
   const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ vertexColors: true });
   if (b.t === 'sprout') { const s = itemModel('sapling'); s.scale.setScalar(1.3); g.add(s); return g; }
-  const a = new THREE.Mesh(ptGeos.trunk, m), c = new THREE.Mesh(ptGeos.canB, leafMat); a.castShadow = c.castShadow = true; g.add(a, c); g.scale.setScalar(0.8); return g;
+  const a = new THREE.Mesh(ptGeos.trunk, m), c = new THREE.Mesh(ptGeos.canB, leafMat); a.castShadow = c.castShadow = true; g.add(a, c); g.scale.set(0.3, 0.45, 0.3); return g;
 }
 
 export function apply(ev) {
@@ -81,7 +81,8 @@ export function apply(ev) {
     case 'cooked': { const it = G.items.get(ev.id); if (it) { scene.remove(it.obj); it.t = ev.t; addItemVis(it); bus.emit('sfxAt', 'sizzle', it.x, it.z); } break; }
     case 'fire': {
       const up = ev.level > G.fire.level; Object.assign(G.fire, { level: ev.level, xp: ev.xp, fuel: ev.fuel });
-      if (up) { setFog(C.FOG_R[ev.level]); stations.fire.userData.level = ev.level; stations.fire.userData.rebuild(ev.level); bus.emit('levelUp', ev.level); }
+      { const lit = ev.fuel > 0, ud = stations.fire.userData; if (!up && ud.lit !== lit) { ud.lit = lit; ud.rebuild(ev.level, lit); } if (up) ud.lit = lit; }
+      if (up) { setFog(C.FOG_R[ev.level]); stations.fire.userData.level = ev.level; stations.fire.userData.rebuild(ev.level, ev.fuel > 0); bus.emit('levelUp', ev.level); }
       if (ev.fed) bus.emit('sfxAt', 'fuel', 0, 0);
       break;
     }

@@ -1,5 +1,5 @@
 // Procedural forest: deterministic from a seed so every player builds the same world.
-import { THREE, mat, tex, vcMat, leafMat } from './gfx.js';
+import { THREE, mat, tex, vcMat, leafMat, trunkMat } from './gfx.js';
 import { patchFireLight } from './shaders.js';
 import { Avatar } from './avatar.js';
 import { C, KIDS, TREEK } from './config.js';
@@ -23,6 +23,8 @@ function chunkAt(x, z) {
   if (!c) { const [cx, cz] = k.split(',').map(Number); c = { k, cx: (cx + 0.5) * CH, cz: (cz + 0.5) * CH, trees: [], group: new THREE.Group(), built: false }; W.chunks.set(k, c); if (W.scene && W.built) buildChunk(c); }
   return c;
 }
+export const trunkW = (t) => (t.type === 1 || t.type === 3 ? 0.55 : t.type === 4 ? 0.75 : t.type === 5 ? 0.6 : 1);
+export const trunkR = (t) => 2.6 * t.s * trunkW(t);
 export function addStatic(o, x, z) { chunkAt(x, z).group.add(o); return o; }
 function tooClose(x, z, r) { for (const c of W.clear) if (dist(x, z, c.x, c.z) < r + c.r) return true; return false; }
 function place(rng, rmin, rmax, cr, tries = 60, angle = null) {
@@ -140,7 +142,7 @@ export function buildWorld(scene) {
   for (const t of W.trees) {
     const c = chunkAt(t.x, t.z);
     t.chunk = c; c.trees.push(t);
-    if (!t.gone) t.col = phys.addCircle(t.x, t.z, 1.25 * t.s, 40, { tag: 'tree' });
+    if (!t.gone) t.col = phys.addCircle(t.x, t.z, trunkR(t), 40, { tag: 'tree' });
   }
   for (const c of W.chunks.values()) buildChunk(c);
   W.built = true;
@@ -209,8 +211,8 @@ function buildChunk(c) {
     list.forEach((t, i) => { fn(t, i, m); });
     m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); c.group.add(m); return m;
   };
-  const set = (m, i, t, sy = 1, hide = false) => { dummy.position.set(t.x, 0, t.z); dummy.rotation.set(0, t.ry, 0); const s = hide ? 0.0001 : t.s; dummy.scale.set(s, s * sy * (t.type === 4 ? 1.25 : 1), s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
-  c.trunk = mk(geos.trunk, c.trees, (t, i, m) => { t.ti = i; set(m, i, t, 1, t.gone); });
+  const set = (m, i, t, sy = 1, hide = false) => { dummy.position.set(t.x, 0, t.z); dummy.rotation.set(0, t.ry, 0); const s = hide ? 0.0001 : t.s, w = m === c.trunk ? trunkW(t) : 1; dummy.scale.set(s * w, s * sy * (t.type === 4 ? 1.1 : 1), s * w); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
+  c.trunk = mk(geos.trunk, c.trees, (t, i, m) => { t.ti = i; c.trunk = m; set(m, i, t, 1, t.gone); }, trunkMat);
   const groups = {}; for (const t of c.trees) (groups[CANOPY[t.type] || 'canA'] ||= []).push(t);
   for (const k in groups) c[k] = mk(geos[k], groups[k], (t, i, m) => { t.ci = i; t.cm = k; set(m, i, t, 1, t.gone); }, leafMat);
   c.set = set;
@@ -262,7 +264,7 @@ export function setTree(i, alive) {
   t.alive = alive; const c = t.chunk, hide = t.r > W.fogShown - 3;
   c.set(c.trunk, t.ti, t, alive ? 1 : 0.09, hide); c.trunk.instanceMatrix.needsUpdate = true;
   const m = c[t.cm]; if (m) { c.set(m, t.ci, t, 1, hide || !alive); m.instanceMatrix.needsUpdate = true; }
-  if (alive) { if (!t.col) t.col = phys.addCircle(t.x, t.z, 1.25 * t.s, 40, { tag: 'tree' }); t.hp = t.big ? 195 : 65; }
+  if (alive) { if (!t.col) t.col = phys.addCircle(t.x, t.z, trunkR(t), 40, { tag: 'tree' }); t.hp = t.big ? 195 : 65; }
   else { phys.removeCollider(t.col); t.col = null; }
 }
 // nearest standing tree in front of a point
@@ -273,7 +275,7 @@ export function findTree(x, z, dx, dz, range) {
     const c = W.chunks.get(cx + ',' + cz); if (!c) continue;
     for (const t of c.trees) {
       if (!t.alive || t.r > W.fogR - 3) continue;
-      const ex = t.x - x, ez = t.z - z, d = Math.hypot(ex, ez) - 1.2 * t.s; if (d > range) continue;
+      const ex = t.x - x, ez = t.z - z, d = Math.hypot(ex, ez) - trunkR(t); if (d > range) continue;
       const dot = (ex * dx + ez * dz) / (Math.hypot(ex, ez) || 1); if (dot < 0.35) continue;
       const score = d - dot * 3; if (score < bd) { bd = score; best = t; }
     }
@@ -283,7 +285,7 @@ export function findTree(x, z, dx, dz, range) {
 // a falling tree visual (trunk + canopy tipping over)
 export function fallingTree(t, dirx, dirz) {
   const g = new THREE.Group();
-  const a = new THREE.Mesh(geos.trunk, treeMat), b = new THREE.Mesh(geos[CANOPY[t.type] || 'canA'], leafMat); a.castShadow = b.castShadow = true;
+  const a = new THREE.Mesh(geos.trunk, trunkMat), b = new THREE.Mesh(geos[CANOPY[t.type] || 'canA'], leafMat); a.castShadow = b.castShadow = true;
   g.add(a, b); g.position.set(t.x, 0, t.z); g.scale.setScalar(t.s); g.rotation.y = t.ry;
   const pivot = new THREE.Group(); pivot.add(g); g.position.set(0, 0, 0); pivot.position.set(t.x, 0, t.z);
   const ax = new THREE.Vector3(dirz, 0, -dirx).normalize();
