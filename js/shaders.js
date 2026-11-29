@@ -47,7 +47,7 @@ ${NOISE}`);
   { vec2 wp = vWPf.xz;
     float big = fbm(wp * 0.011), mid = fbm(wp * 0.05 + 7.3), fine = vn(wp * 1.7);
     vec3 tint = mix(vec3(0.80, 0.93, 0.70), vec3(1.10, 1.08, 0.86), smoothstep(0.30, 0.72, big));   // drier / lusher patches
-    tint *= 0.90 + 0.16 * mid + 0.07 * (fine - 0.5);
+    tint *= (0.90 + 0.16 * mid + 0.07 * (fine - 0.5)) * vec3(0.74, 0.8, 0.7);
     diffuseColor.rgb *= tint;
     // biomes
     float fr = length(wp), fa = atan(wp.y, wp.x), edge = (fbm(wp * 0.03) - 0.5) * 0.16;

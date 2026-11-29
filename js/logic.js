@@ -15,6 +15,7 @@ import { ANVIL_POS } from './extra.js';
 import { isOwlNight, spawnOwl } from './bosses.js';
 import { makeAnvilStation } from './props2.js';
 import { lightFor } from './props3.js';
+import * as C2 from './camp2.js';
 import { FORGE, FLAMES } from './config.js';
 
 let scene; export const fx = [];        // running visual effects: {update(dt) -> bool}
@@ -84,7 +85,7 @@ export function apply(ev) {
       if (ev.fed) bus.emit('sfxAt', 'fuel', 0, 0);
       break;
     }
-    case 'bench': { Object.assign(G.bench, ev.b); stations.bench.userData.setCounts(G.bench.wood, G.bench.scrap); if (ev.tierUp) bus.emit('benchUp', G.bench.tier); if (ev.ground) { stations.grindT = 0.8; bus.emit('sfxAt', 'grind', stations.grinderPos.x, stations.grinderPos.z); } bus.emit('benchChanged'); break; }
+    case 'bench': { Object.assign(G.bench, ev.b); stations.bench.userData.setCounts(G.bench.wood, G.bench.scrap); stations.bench.userData.setTier && stations.bench.userData.setTier(G.bench.tier); if (ev.tierUp) bus.emit('benchUp', G.bench.tier); if (ev.ground) { stations.grindT = 0.8; bus.emit('sfxAt', 'grind', stations.grinderPos.x, stations.grinderPos.z); } bus.emit('benchChanged'); break; }
     case 'unlock': G.unlocked[ev.k] = true; bus.emit('unlock', ev.k); break;
     case 'grant': if (ev.by === G.myId) bus.emit('grant', ev.id); break;
     case 'build': { const b = ev.b; if (G.builds.has(b.id)) break; G.builds.set(b.id, b); makeBuildVis(b); G.built[b.t] = (G.built[b.t] || 0) + 1; if (!ev.quiet) { bus.emit('sfxAt', 'build', b.x, b.z); bus.emit('built', b); } break; }
@@ -141,7 +142,13 @@ export function apply(ev) {
     case 'bossDead': G.bossDead[ev.t] = true; break;
   }
 }
-function drawBoard() { if (stations.board) stations.board.userData.draw(KIDS.map((k) => ({ name: k.name, color: k.color, saved: G.kids[k.id] === 2, found: G.kidFound[k.id] }))); }
+const DIRS = ['East', 'South-East', 'South', 'South-West', 'West', 'North-West', 'North', 'North-East'];
+function drawBoard() {
+  if (!stations.board) return;
+  let next = KIDS.find((k) => G.kids[k.id] !== 2);
+  stations.board.userData.draw(KIDS.map((k) => { const cg = W.cages.find((c) => c.id === k.id); const a = cg ? Math.atan2(cg.z, cg.x) : 0; return { name: k.name, color: k.color, saved: G.kids[k.id] === 2, found: G.kidFound[k.id] || (next && next.id === k.id), dir: next && next.id === k.id ? DIRS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8] : null }; }));
+  const n = KIDS.filter((k) => G.kids[k.id] === 2).length; (stations.kidTents || []).forEach((t, i) => { if (t.t.visible !== i < n) { t.t.visible = i < n; if (i < n && !t.col) { t.col = [-1, 1].map((sx) => phys.addBox(t.x + sx * 3 * Math.cos(t.ry), t.z - sx * 3 * Math.sin(t.ry), 1.4, 10, t.ry, 6)); } } });
+}
 
 // ============================================================================ host: action handlers
 const rnd = Math.random;
@@ -368,20 +375,20 @@ export function initLogic(sc) {
 
 // static scene pieces that every peer builds (camp, chests, bushes)
 export function buildCamp() {
-  stations.fire = PR.makeCampfire(); scene.add(stations.fire); phys.addCircle(0, 0, 5.6, 2.2, { cam: false });
-  const benchP = { x: -15, z: -13, ry: 0.75 }, grP = { x: -25, z: -2, ry: 1.25 };
-  stations.bench = PR.makeBench(); stations.bench.position.set(benchP.x, 0, benchP.z); stations.bench.rotation.y = benchP.ry; scene.add(stations.bench); stations.benchPos = benchP; phys.addBox(benchP.x, benchP.z, 9, 4.6, benchP.ry, 3.6);
-  stations.grinder = PR.makeGrinder(); stations.grinder.position.set(grP.x, 0, grP.z); stations.grinder.rotation.y = grP.ry; scene.add(stations.grinder); stations.grinderPos = grP; phys.addBox(grP.x, grP.z, 7, 6.4, grP.ry, 2.6); stations.grindT = 0;
-  stations.board = PR.makeBoard(); stations.board.position.set(22, 0, -27); stations.board.rotation.y = -0.6; scene.add(stations.board); phys.addBox(22, -27, 14.5, 1, -0.6, 10); drawBoard();
-  // tents + log seats
-  [[30, 12, -1.9, 0x33c7e0], [14, 31, -2.75, 0xf08a7a], [-12, 33, 2.8, 0xf2d04a]].forEach(([x, z, ry, c]) => { const t = PR.makeTent(c); t.position.set(x, 0, z); t.rotation.y = ry; scene.add(t); for (const sx of [-1, 1]) phys.addBox(x + sx * 3.4 * Math.cos(ry), z - sx * 3.4 * Math.sin(ry), 1.6, 11, ry, 6); });
+  stations.fire = PR.makeCampfire(); scene.add(stations.fire); phys.addCircle(0, 0, 4.2, 2.2, { cam: false });
+  // crafting bench right behind the fire, the grinder pushed up against its left side (as in the original camp)
+  const benchP = { x: -15, z: -13, ry: 0.75 }, grP = { x: benchP.x - 9.2 * Math.cos(benchP.ry), z: benchP.z + 9.2 * Math.sin(benchP.ry), ry: benchP.ry };
+  stations.bench = C2.makeBench2(); stations.bench.position.set(benchP.x, 0, benchP.z); stations.bench.rotation.y = benchP.ry; scene.add(stations.bench); stations.benchPos = benchP; phys.addBox(benchP.x, benchP.z, 11, 4.8, benchP.ry, 3.6);
+  stations.grinder = C2.makeGrinder2(); stations.grinder.position.set(grP.x, 0, grP.z); stations.grinder.rotation.y = grP.ry; scene.add(stations.grinder); stations.grinderPos = grP; phys.addBox(grP.x, grP.z, 7.4, 5.4, grP.ry, 3.2); stations.grindT = 0;
+  stations.board = C2.makeBoard2(); stations.board.position.set(22, 0, -27); stations.board.rotation.y = -0.6; scene.add(stations.board); phys.addBox(22, -27, 15.6, 1.2, -0.6, 11);
+  // the rescued kids' tents appear at the camp edge in rescue order: red, blue, yellow, purple
+  stations.kidTents = [[30, 12, -1.9, 0xd9342b], [14, 31, -2.75, 0x2f63c8], [-12, 33, 2.8, 0xf2c230], [-30, 18, 2.1, 0x8a4fd0]].map(([x, z, ry, c]) => { const t = C2.makeKidTent(c); t.position.set(x, 0, z); t.rotation.y = ry; t.visible = false; scene.add(t); return { t, x, z, ry, col: null }; });
+  drawBoard();
+  // log seats + a couple of bedrolls by the fire
   [[11.5, 4, 0.4], [-4, 12, 1.9], [3, -12.5, -1.3], [-12, -1, 0.1]].forEach(([x, z, ry]) => { const l = itemModel('log'); l.position.set(x, 0, z); l.rotation.y = ry; l.scale.setScalar(1.15); scene.add(l); phys.addBox(x, z, 6, 1.9, ry, 1.9, { cam: false }); });
-  // decoration around the camp
+  for (const [x, z, ry, c] of [[9, 13, 2.3, 0xf08ac0], [13, -6, 0.9, 0xe76fa8]]) { const r = C2.makeBedroll(c); r.position.set(x, 0, z); r.rotation.y = ry; scene.add(r); }
   stations.lamps = [];
-  for (const [k, x, z, ry, r] of [['woodpile', -24, -21, 0.65, 3.2], ['stump', -7, -25, 0, 1.6], ['lamppost', 13, -21, 2.2, 0.6], ['lamppost', -31, 13, -0.4, 0.6], ['lamppost', 35, -4, 3.3, 0.6], ['barrels', -31, -13, 0.4, 2.4], ['crates', 31, -17, -0.5, 2.6], ['sacks', -9, 27, 0.8, 1.8], ['pot', 9.5, -9.5, 0, 1.8]]) {
-    const o = PR.makeCampDecor(k); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); phys.addCircle(x, z, r, k === 'lamppost' ? 9 : 3, { cam: false });
-    if (k === 'lamppost') for (const yy of [6.9]) { const lx = x + Math.cos(ry) * 1.3, lz = z - Math.sin(ry) * 1.3; const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.75), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })); box.position.set(lx, yy, lz); scene.add(box); const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xffb050, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); gl.scale.set(7, 7, 1); gl.position.set(lx, yy, lz); scene.add(gl); stations.lamps.push(gl); }
-  }
+  for (const [k, x, z, ry, r] of [['woodpile', -24, -21, 0.65, 3.2], ['stump', -7, -25, 0, 1.6]]) { const o = PR.makeCampDecor(k); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); phys.addCircle(x, z, r, 3, { cam: false }); }
   for (const c of W.chests) { c.mesh = PR.makeChest(c.tier); c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.ry; addStatic(c.mesh, c.x, c.z); c.openK = 0; c.mesh.userData.setOpen(0); phys.addBox(c.x, c.z, 4, 2.8, c.ry, 2.6, { cam: false }); }
   for (const b of W.bushes) { b.mesh = PR.makeBerryBush(); b.mesh.position.set(b.x, 0, b.z); addStatic(b.mesh, b.x, b.z); phys.addCircle(b.x, b.z, 2, 3, { cam: false }); }
   stations.anvil = makeAnvilStation(itemModel); stations.anvil.position.set(ANVIL_POS.x, 0, ANVIL_POS.z); stations.anvil.rotation.y = ANVIL_POS.ry; stations.anvil.userData.setParts(G.anvil || {}); scene.add(stations.anvil); phys.addCircle(ANVIL_POS.x, ANVIL_POS.z, 2.6, 3, { cam: false }); phys.addCircle(ANVIL_POS.x - 3.4 * Math.cos(ANVIL_POS.ry), ANVIL_POS.z + 3.4 * Math.sin(ANVIL_POS.ry), 1.6, 1.8, { cam: false });

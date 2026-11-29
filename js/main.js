@@ -72,7 +72,7 @@ function updateEnv(dt) {
   tmpC.lerp(WXC.rain, wm.rainK * 0.62 * (1 - k * 0.5)).lerp(WXC.snow, wm.snowBK * 0.5 * (1 - k)).lerp(WXC.jung, wm.jungK * 0.3 * (1 - k)).lerp(WXC.corr, wm.corrK * 0.6).lerp(WXC.blood, wm.bloodK * 0.75).lerp(WXC.fog, wm.fogK * 0.55).lerp(WXC.cave, wm.caveK * 0.85);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC); setFogColor(tmpC);
   SKYTOP.lerp(WXC.bloodTop, wm.bloodK * 0.8).lerp(WXC.rain, wm.rainK * 0.6 * (1 - k)); sky.userData.set(SKYTOP, tmpC);
-  scene.fog.near = lerp(70, 22, k) * (1 - wm.fogK * 0.7) * (1 - wm.caveK * 0.6); scene.fog.far = Math.min(viewDist + 60, lerp(400, 205, k)) * (1 - wm.fogK * 0.55) * (1 - wm.rainK * 0.22) * (1 - wm.corrK * 0.25) * (1 - wm.caveK * 0.55);
+  scene.fog.near = lerp(38, 22, k) * (1 - wm.fogK * 0.7) * (1 - wm.caveK * 0.6); scene.fog.far = Math.min(viewDist + 60, lerp(290, 205, k)) * (1 - wm.fogK * 0.55) * (1 - wm.rainK * 0.22) * (1 - wm.corrK * 0.25) * (1 - wm.caveK * 0.55);
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18) * (1 - wm.caveK * 0.6) * (1 - wm.rainK * 0.25) + wm.flashK * 2.6;
   if (wm.bloodK > 0.01) { hemi.color.lerp(WXC.bloodLight, wm.bloodK * 0.85); hemi.groundColor.lerp(WXC.blood, wm.bloodK); hemi.intensity *= 1 + wm.bloodK * 0.5; }
   U.uBlood.value = wm.bloodK;

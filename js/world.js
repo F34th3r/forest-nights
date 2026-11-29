@@ -7,6 +7,7 @@ import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
 import * as P from './props.js';
 import { biomeTreeGeos } from './props2.js';
+import { makeCabin2, makeBarn2, makeShed2, makeTower2, makeCave } from './camp2.js';
 import { initBio, genBiomes, treesForBiomes, buildBiomes, bindWorld, bioAt, CANOPY } from './biomes.js';
 
 export const W = {
@@ -127,7 +128,6 @@ export function buildWorld(scene) {
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
   W.ground = ground;
   // camp dirt patch
-  const dirt = new THREE.Mesh(new THREE.CircleGeometry(9.5, 18), mat(0x8a6240)); dirt.rotation.x = -Math.PI / 2; dirt.position.y = 0.04; dirt.receiveShadow = true; scene.add(dirt);
 
   // fog wall + cover ring
   const wallGeo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
@@ -148,23 +148,26 @@ export function buildWorld(scene) {
   // structures
   const add = (o, s, y = 0) => { o.position.set(s.x, y, s.z); o.rotation.y = s.ry || 0; addStatic(o, s.x, s.z); return o; };
   for (const c of W.cabins) {
-    const m = add(P.makeCabin(c.v), c); c.mesh = m;
+    const m = add(makeCabin2(c.v), c); c.mesh = m;
     const { W: w, D: d, H: h, T: t } = m.userData.size;
     const wl = (lx, lz, ww, dd) => { const p = loc(c, lx, lz); phys.addBox(p.x, p.z, ww, dd, c.ry, h); };
-    wl(0, -d / 2, w, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d); wl(-(w + 6) / 4, d / 2, (w - 6) / 2, t); wl((w + 6) / 4, d / 2, (w - 6) / 2, t);
+    wl(0, -d / 2, w, t); wl(-(w + 6) / 4, d / 2, (w - 6) / 2, t); wl((w + 6) / 4, d / 2, (w - 6) / 2, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d);
+    const pz = m.userData.size.porch, q = loc(c, 0, pz); phys.addBox(q.x, q.z, w + 2, 7, c.ry, 1.0, { cam: false });
+    for (const [lx, lz, bw, bd, bh] of [[7.6, 1.6, 4.4, 8, 2.6], [2, -2, 5, 3, 3.2], [7.5, -7.9, 5, 1.6, 6.8], [-8.6, 5.6, 3, 2.6, 4]]) { const p = loc(c, lx, lz); phys.addBox(p.x, p.z, bw, bd, c.ry, bh, { cam: false }); }
+    for (const lx of [-w / 2 - 0.6, -w / 4, w / 4, w / 2 + 0.6]) { const p = loc(c, lx, pz + 3.1); phys.addCircle(p.x, p.z, 0.5, 9, { cam: false }); }
   }
   for (const r of W.ruins) {
     if (r.car) { add(P.makeCarWreck([0x8a3b2a, 0x3b6a8a, 0x6a6a3b][r.x > 0 ? (r.z > 0 ? 0 : 1) : 2]), r); phys.addBox(r.x, r.z, 5, 10.5, r.ry, 5); }
     else { add(P.makeRuin(), r); const a = loc(r, 0, -4), b = loc(r, -5, 0); phys.addBox(a.x, a.z, 10, 1.2, r.ry, 5); phys.addBox(b.x, b.z, 1.2, 8, r.ry, 3.4); }
   }
   for (const s of W.barns) {
-    const m = add(P.makeBarn(), s), { W: w, D: d, H: h, T: t, door } = m.userData.size;
+    const m = add(makeBarn2(), s), { W: w, D: d, H: h, T: t, door } = m.userData.size;
     const wl = (lx, lz, ww, dd) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, h + 8); };
     wl(0, -d / 2, w, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d); wl(-(w + door) / 4, d / 2, (w - door) / 2, t); wl((w + door) / 4, d / 2, (w - door) / 2, t);
     for (const [lx, lz] of [[-10, -8], [-9.5, -3.6]]) { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, 4, 3, s.ry, 3, { cam: false }); }
   }
   for (const s of W.sheds) {
-    const m = add(P.makeShed(), s), { W: w, D: d } = m.userData.size;
+    const m = add(makeShed2(), s), { W: w, D: d } = m.userData.size;
     const wl = (lx, lz, ww, dd) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, 8.5); };
     wl(0, -d / 2, w, 0.6); wl(-w / 2, 0, 0.6, d); wl(w / 2, 0, 0.6, d); wl(-1, -3.6, 9, 2.6);
   }
@@ -175,12 +178,12 @@ export function buildWorld(scene) {
     wl(0, -4.8, 13, 0.6); wl(-6.3, 0, 0.6, 9.6); wl(6.3, 0, 0.6, 9.6); wl(0, 2.6, 11, 1.6, 2.8);
     const av = new Avatar(s.kind === 'market' ? 'n' : 'm'); const q = loc(s, 0, -1); av.root.position.set(q.x, 0.4, q.z); av.root.rotation.y = s.ry; scene.add(av.root); W.npcs.push(av);
   }
-  for (const s of W.towers) { add(P.makeWatchtower(), s); for (const [lx, lz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) { const q = loc(s, lx, lz); phys.addCircle(q.x, q.z, 0.7, 30, { cam: false }); } }
+  for (const s of W.towers) { add(makeTower2(), s); for (const [lx, lz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) { const q = loc(s, lx, lz); phys.addCircle(q.x, q.z, 0.7, 30, { cam: false }); } }
   for (const s of W.wells) { add(P.makeWell(), s); phys.addCircle(s.x, s.z, 3.6, 3.4, { cam: false }); }
   for (const p of W.ponds) add(P.makePond(p.r), p);
   for (const cg of W.cages) {
-    cg.mesh = add(P.makeCage(cg.def.color), cg);
-    for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14), q = loc(cg, Math.cos(a) * 11.5, -Math.sin(a) * 11.5 + 2); phys.addCircle(q.x, q.z, 3.0, 8, { cam: true }); }
+    cg.mesh = add(makeCave(cg.def.color), cg);
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (0.02 + i * 0.12), q = loc(cg, Math.cos(a) * 11.5, -Math.sin(a) * 11.5 + 2); phys.addCircle(q.x, q.z, 4.0, 14, { cam: true }); }
     cg.col = phys.addBox(cg.x, cg.z, 8, 8, cg.ry, 8, { tag: 'cage' });
   }
   for (const cc of W.cultCamps) {
@@ -221,9 +224,9 @@ function buildChunk(c) {
     pts.forEach((p, i) => { dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, p.ry, 0); dummy.scale.setScalar(p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); if (col) phys.addCircle(p.x, p.z, col * p.s, 2.4 * p.s, { cam: false }); });
     m.computeBoundingSphere(); m.userData.pts = pts; c.group.add(m); return m;
   };
-  c.rocks = deco(geos.rock, 3, 0.7, 1.5, 2.2);
+  c.rocks = deco(geos.rock, 3, 0.7, 1.5, 2.2, (x, z) => Math.hypot(x, z) < C.CAMP_R);
   const inSite = (x, z) => { for (const s of W.sites || []) if (Math.hypot(x - s.x, z - s.z) < s.cr) return true; return false; };
-  const cold = (x, z) => { const b = bioAt(x, z); return b === 'snow' || b === 'corrupt' || inSite(x, z); };
+  const cold = (x, z) => { const b = bioAt(x, z); return b === 'snow' || b === 'corrupt' || inSite(x, z) || Math.hypot(x, z) < C.CAMP_R; };
   c.bushes = deco(geos.bush, 4, 0.8, 1.3, 0, cold);
   c.grass = deco(geos.grass, 40, 0.7, 1.25, 0, cold);
   W.scene.add(c.group);

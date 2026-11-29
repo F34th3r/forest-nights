@@ -87,7 +87,7 @@ export function buildBiomes(scene, addStatic, loc) {
   const put = (o, s, y = 0) => { o.position.set(s.x, y, s.z); o.rotation.y = s.ry || 0; addStatic(o, s.x, s.z); return o; };
   bioVis.nodes = [];
   for (const s of W_.sites) {
-    if (s.k === 'tailor') { const m = put(P2.makeTailor(), s), { W: w, D: d, H: h, T: t } = m.userData.size; const wl = (lx, lz, ww, dd) => { const p = loc(s, lx, lz); phys.addBox(p.x, p.z, ww, dd, s.ry, h); }; wl(0, -d / 2, w, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d); wl(-(w + 6) / 4, d / 2, (w - 6) / 2, t); wl((w + 6) / 4, d / 2, (w - 6) / 2, t); }
+    if (s.k === 'tailor') { const m = put(P2.makeTailor(), s), { W: w, D: d, H: h, T: t } = m.userData.size; const wl = (lx, lz, ww, dd) => { const p = loc(s, lx, lz); phys.addBox(p.x, p.z, ww, dd, s.ry, h); }; wl(0, -d / 2, w, t); wl(-w / 2, 0, t, d); wl(w / 2, 0, t, d); wl(-(w + 6) / 4, d / 2, (w - 6) / 2, t); wl((w + 6) / 4, d / 2, (w - 6) / 2, t); const q = loc(s, 0, m.userData.size.porch); phys.addBox(q.x, q.z, w + 2, 7, s.ry, 1.0, { cam: false }); }
     else if (s.k === 'lake') put(P2.makeIceLake(s.r), s);
     else if (s.k === 'shrine') { bioVis.shrine = put(P2.makeShrine(), s); phys.addCircle(s.x, s.z, 15, 1.2, { cam: false }); phys.addCircle(s.x, s.z, 10, 2.6, { cam: false }); phys.addCircle(s.x, s.z, 3, 12); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, p = loc(s, Math.cos(a) * 19, Math.sin(a) * 19); phys.addCircle(p.x, p.z, 1.9, 15); } }
     else if (s.k === 'temple') { bioVis.temple = put(P2.makeTemple(), s); phys.addBox(s.x, s.z, 40, 40, s.ry, 1.2, { cam: false }); phys.addBox(s.x, s.z, 32, 32, s.ry, 2.4, { cam: false }); phys.addBox(s.x, s.z, 16, 16, s.ry, 3.6, { cam: false }); phys.addBox(s.x, s.z, 5.4, 5.4, s.ry, 7);

@@ -1,7 +1,8 @@
 // Biome structures, resource nodes and decorations (all original, built from primitives).
 import { THREE, Builder, mat, tex, vcMat, vcGlow } from './gfx.js';
 import { makeWater } from './shaders.js';
-import { makeCabin, textSprite } from './props.js';
+import { textSprite } from './props.js';
+import { makeCabin2 } from './camp2.js';
 import { mulberry32, TAU } from './util.js';
 
 const WOOD = 0x9c5a34, WOOD_D = 0x7a4326, WOOD_L = 0xc98a58, SNOW = 0xf2f6fa, ICE = 0xa8dcf4, ICE_D = 0x6fb4dc, STONE = 0x8f8c97, MOSS = 0x5e8a3e;
@@ -30,14 +31,14 @@ export function biomeTreeGeos() {
 
 // ---------------------------------------------------------------- snow
 export function makeTailor() {
-  const g = makeCabin(3), { W, D, H } = g.userData.size, b = new Builder();
-  const rl = Math.hypot(W / 2 + 1.5, 5.5), ra = Math.atan2(5.5, W / 2 + 1.5);
-  b.box(rl + 0.2, 0.55, D + 2.6, -(W / 2 + 1.5) / 2, H + 3.15, 0, SNOW, 0, 0, ra).box(rl + 0.2, 0.55, D + 2.6, (W / 2 + 1.5) / 2, H + 3.15, 0, SNOW, 0, 0, -ra);
+  const g = makeCabin2(1), { W, D, H } = g.userData.size, b = new Builder();
+  const rw = W / 2 + 1.6, rise = 3.6, rl = Math.hypot(rw, rise), ra = Math.atan2(rise, rw);
+  b.box(rl + 0.2, 0.5, D + 9.2, -rw / 2, H + rise / 2 + 0.6, 3.2, SNOW, 0, 0, ra).box(rl + 0.2, 0.5, D + 9.2, rw / 2, H + rise / 2 + 0.6, 3.2, SNOW, 0, 0, -ra);
   for (let i = 0; i < 6; i++) b.ico(1.6 + (i % 3) * 0.6, -W / 2 - 1 + (i % 2) * (W + 2), 0.5, -D / 2 + i * 3.2, SNOW, 1.4, 0.5, 1.2, 0, i);
-  b.sph(0.9, 7.5, 1.4, D / 2 + 2.6, 0xd9402e).sph(0.7, 9.0, 1.1, D / 2 + 2.2, 0x3f6fb5).sph(0.6, 8.2, 2.5, D / 2 + 2.5, 0xf2c94c);        // yarn balls
-  b.box(0.3, 3.5, 0.3, 6, 1.75, D / 2 + 2.4, WOOD_D).box(4.2, 1.6, 0.25, 6, 3.5, D / 2 + 2.5, WOOD_L);
+  b.sph(0.9, 7.5, 1.95, D / 2 + 2.6, 0xd9402e).sph(0.7, 9.0, 1.75, D / 2 + 2.2, 0x3f6fb5).sph(0.6, 8.2, 3.0, D / 2 + 2.5, 0xf2c94c);        // yarn balls
+  b.box(0.3, 3.5, 0.3, 6, 2.6, D / 2 + 6.6, WOOD_D).box(4.2, 1.6, 0.25, 6, 4.3, D / 2 + 6.7, WOOD_L);
   g.add(b.mesh());
-  const s = sign('TAILOR', 3.8, 1.2); s.position.set(6, 3.5, D / 2 + 2.65); g.add(s);
+  const s = sign('TAILOR', 3.8, 1.2); s.position.set(6, 4.3, D / 2 + 6.85); g.add(s);
   return g;
 }
 export function makeShrine() {

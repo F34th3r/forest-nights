@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logMesh } from './items3d.js';
 import { makeFlame, makeWater, makeSmoke } from './shaders.js';
 import { makeBuild3, BOX3 } from './props3.js';
+import { rebuildFirePile } from './camp2.js';
 
 const WOOD = 0x9c5a34, WOOD_D = 0x7a4326, WOOD_L = 0xc98a58, STONE = 0xd9c9cc, STONE_D = 0xb9a7ac, IRON = 0x5b6068, STEEL = 0xb9c0c9;
 
@@ -29,29 +30,13 @@ export function makeCampfire() {
   const pit = new Builder();
   pit.cyl(5.0, 5.3, 0.22, 0, 0.11, 0, 0x2e2826, 0, 0, 0, 16).cyl(3.6, 3.8, 0.26, 0, 0.14, 0, 0x4a3f3a, 0, 0, 0, 14);
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = 5.5 + (i % 3) * 0.18; pit.ico(1.15 + (i % 4) * 0.2, Math.cos(a) * r, 0.5, Math.sin(a) * r, [STONE, STONE_D, 0xc8b8bb, 0xa89698][i % 4], 1.2, 0.78, 1.0, 0, a); }
-  g.add(pit.mesh(true));
   // glowing coals
-  const coalB = new Builder(); for (let i = 0; i < 16; i++) { const a = i * 2.39, r = 0.6 + (i % 5) * 0.55; coalB.ico(0.38 + (i % 3) * 0.12, Math.cos(a) * r, 0.35, Math.sin(a) * r, i % 3 ? 0xff5a12 : 0xffa030, 1, 0.6, 1, 0, i); }
+  const coalB = new Builder(); for (let i = 0; i < 16; i++) { const a = i * 2.39, r = 0.3 + (i % 5) * 0.28; coalB.ico(0.38 + (i % 3) * 0.12, Math.cos(a) * r, 0.35, Math.sin(a) * r, i % 3 ? 0xff5a12 : 0xffa030, 1, 0.6, 1, 0, i); }
   const coals = new THREE.Mesh(coalB.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); g.add(coals);
   const deco = new THREE.Group(); g.add(deco);
   const pile = new THREE.Group(); g.add(pile);
   const charMat = new THREE.MeshLambertMaterial({ color: 0x2a1d16 });
-  const rebuild = (level) => {
-    pile.clear(); deco.clear();
-    const n = 5 + Math.min(level, 6), s = 0.82 + level * 0.06;
-    for (let i = 0; i < n; i++) {
-      const l = logMesh(5.6 * s, 0.72 * s), a = i / n * Math.PI * 2 + (i % 2) * 0.3;
-      l.rotation.order = 'YXZ'; l.rotation.y = a; l.rotation.x = 0.66 - (i % 3) * 0.07;
-      l.position.set(Math.sin(a) * 2.1 * s, 2.0 * s, Math.cos(a) * 2.1 * s); pile.add(l);
-      // charred top end
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.74 * s, 0.74 * s, 1.4 * s, 10), charMat); c.rotation.copy(l.children[0].rotation); c.position.y = 1.9 * s; l.add(c);
-    }
-    const d = new Builder();
-    if (level >= 3) { const k = level >= 4 ? 12 : 6; for (let i = 0; i < k; i++) { const a = i / k * Math.PI * 2 + 0.2; d.ico(1.5 + (i % 2) * 0.3, Math.cos(a) * 8.2, 0.7, Math.sin(a) * 8.2, i % 2 ? 0x9a97a0 : 0x8a8790, 1.1, 0.85, 1, 0, a); } }
-    if (level >= 5) d.cyl(level >= 6 ? 10.5 : 9.4, level >= 6 ? 11 : 9.9, 0.3, 0, 0.12, 0, 0x8d8a93, 0, 0, 0, 24);
-    if (level >= 6) for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; d.box(2.4, 0.5, 1.1, Math.cos(a) * 10.6, 0.36, Math.sin(a) * 10.6, i % 2 ? 0xa4a1aa : 0x96939c, 0, -a, 0); }
-    if (d.parts.length) deco.add(d.mesh(true));
-  };
+  const rebuild = (level, lit = true) => rebuildFirePile(pile, deco, level, lit);
   rebuild(1);
   // flames: three crossed shader planes + a core, plus side licks
   const flames = new THREE.Group(); flames.position.y = 0.9; g.add(flames);
