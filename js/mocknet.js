@@ -8,7 +8,11 @@ export function installMockPeer() {
     constructor(peer, remote, cid) { this.peer = remote; this._p = peer; this.cid = cid; this.open = false; this._h = {}; }
     on(k, f) { (this._h[k] = this._h[k] || []).push(f); }
     _fire(k, a) { (this._h[k] || []).forEach((f) => f(a)); }
-    send(d) { bc.postMessage({ to: this.peer, from: this._p.id, cid: this.cid, t: 'data', d: JSON.parse(JSON.stringify(d)) }); }
+    send(d) {
+      const chk = (v, path) => { if (v && typeof v === 'object') { const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== Array.prototype && pr !== null) throw new Error('non-plain object on the wire at ' + path); for (const k in v) chk(v[k], path + '.' + k); } };
+      chk(d, 'msg');
+      bc.postMessage({ to: this.peer, from: this._p.id, cid: this.cid, t: 'data', d: JSON.parse(JSON.stringify(d)) });
+    }
     close() { this.open = false; bc.postMessage({ to: this.peer, from: this._p.id, cid: this.cid, t: 'close' }); this._fire('close'); }
   }
   class MockPeer {

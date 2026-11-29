@@ -1,5 +1,5 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {

@@ -15,7 +15,14 @@ export const stations = {};             // fire, bench, grinder, board, trader n
 export const net = { send: null, broadcast: null };
 
 // ============================================================================ emit / apply
-export function emit(ev) { apply(ev); if (net.broadcast) net.broadcast(ev); }
+// Guests get a plain copy taken BEFORE the host applies the event: apply() attaches 3D objects and
+// colliders to items/builds, and those must never go over the wire.
+export function emit(ev) {
+  let wire = null;
+  if (net.broadcast) { try { wire = JSON.parse(JSON.stringify(ev)); } catch (e) { console.error('emit', e); } }
+  apply(ev);
+  if (wire) { try { net.broadcast(wire); } catch (e) { console.error('broadcast', e); } }
+}
 export function act(a) { if (isHost()) handle(G.myId, a); else if (net.send) net.send(a); }
 
 function addItemVis(it, from) {
