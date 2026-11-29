@@ -38,6 +38,12 @@ export async function hostGame(code) {
         for (const o of conns.values()) if (o !== c && o.open) o.send({ k: 'join', p: pinfo(p) });
         toast(`${p.name} joined the camp`, 'good'); netInfo.players = G.players.size; bus.emit('playersChanged');
       } else if (m.k === 'act') { if (c.pid) handle(c.pid, m.a); }
+      else if (m.k === 'need') {   // a guest noticed it is missing things: send exactly those
+        const list = []; for (const id of m.i || []) { const it = G.items.get(id); if (it) list.push({ id: it.id, t: it.t, x: it.x, z: it.z, ry: it.ry }); }
+        if (list.length) c.send({ k: 'ev', ev: { e: 'items', list } });
+        for (const id of m.b || []) { const b = G.builds.get(id); if (b) c.send({ k: 'ev', ev: { e: 'build', b: { id: b.id, t: b.t, x: b.x, z: b.z, ry: b.ry, grown: b.grown }, quiet: 1 } }); }
+        for (const id of m.n || []) { const e = G.ents.get(id); if (e && e.st !== ST.DEAD) c.send({ k: 'ev', ev: { e: 'ent', d: packEnt(e) } }); }
+      }
       else if (m.k === 'P') { const p = G.players.get(c.pid); if (p) recvPos(p, m); }
     });
     const bye = () => { if (!c.pid || !conns.has(c.pid)) return; const p = G.players.get(c.pid); conns.delete(c.pid); if (p) { toast(`${p.name} left`, 'bad'); removePlayer(c.pid); } for (const o of conns.values()) if (o.open) o.send({ k: 'leave', id: c.pid }); netInfo.players = G.players.size; bus.emit('playersChanged'); };
@@ -64,6 +70,7 @@ export function joinGame(code, onWelcome) {
       else if (m.k === 'full') { clearTimeout(to); rej(new Error('That camp is full')); }
       else if (m.k === 'ev') apply(m.ev);
       else if (m.k === 'S') recvState(m);
+      else if (m.k === 'I') reconcile(m, c);
       else if (m.k === 'join') { addPlayer(m.p); toast(`${m.p.name} joined the camp`, 'good'); bus.emit('playersChanged'); }
       else if (m.k === 'leave') { const p = G.players.get(m.id); if (p) toast(`${p.name} left`, 'bad'); removePlayer(m.id); bus.emit('playersChanged'); }
     });
@@ -72,14 +79,30 @@ export function joinGame(code, onWelcome) {
     peer.on('error', (e) => { clearTimeout(to); rej(e.type === 'peer-unavailable' ? new Error('No camp found with that code') : e); });
   });
 }
+// The host regularly lists every item / build id. Anything the guest lacks is requested, anything extra is dropped.
+let needT = 0;
+function reconcile(m, c) {
+  if (!G.started) return;
+  const have = new Set(m.i), need = { k: 'need', i: [], b: [], n: [] };
+  for (const id of m.i) if (!G.items.has(id)) need.i.push(id);
+  for (const id of [...G.items.keys()]) if (!have.has(id)) apply({ e: 'take', id });
+  const hb = new Set(m.b);
+  for (const id of m.b) if (!G.builds.has(id)) need.b.push(id);
+  for (const id of [...G.builds.keys()]) if (!hb.has(id)) apply({ e: 'unbuild', id });
+  for (const id of missingEnts) need.n.push(id); missingEnts.clear();
+  const now = performance.now();
+  if ((need.i.length || need.b.length || need.n.length) && now - needT > 900) { needT = now; need.i = need.i.slice(0, 400); if (c.open) c.send(need); }
+}
+const missingEnts = new Set();
 function recvState(m) {
   G.t = m.t; G.night = m.n; G.day = m.d;
+  if (G.started) { const seen = new Set(); for (const a of m.e) { seen.add(a[0]); if (!G.ents.has(a[0]) && a[4] !== ST.DEAD) missingEnts.add(a[0]); } for (const id of [...G.ents.keys()]) if (!seen.has(id)) apply({ e: 'entGone', id }); }
   for (const a of m.e) { const e = G.ents.get(a[0]); if (e) { e.x = a[1]; e.z = a[2]; e.ry = a[3]; if (e.st !== ST.DEAD && e.st !== ST.ATTACK || a[4] !== ST.IDLE) { if (e.st !== a[4] && !(e.st === ST.ATTACK && e.animT < 0.4)) e.st = a[4]; } } }
   for (const q of m.p) { if (q.id === G.myId) continue; let p = G.players.get(q.id); if (!p) continue; recvPos(p, q); }
 }
 
 // ---------------------------------------------------------------- periodic sync
-let tPos = 0, tState = 0, lastSwing = null;
+let tPos = 0, tState = 0, tList = 0, lastSwing = null;
 bus.on('mySwing', (kind, dur) => { lastSwing = { w: kind, wd: dur }; });
 export function netTick(dt, P) {
   if (!netInfo.connected) return;
@@ -88,6 +111,7 @@ export function netTick(dt, P) {
     tPos += dt;
     if (tPos > 1 / 15 || lastSwing) { tPos = 0; hostConn.send({ k: 'P', ...packMe(me) }); }
   } else if (G.role === 'host' && conns.size) {
+    if (performance.now() - tList > 2000) { tList = performance.now(); const m = { k: 'I', i: [...G.items.keys()], b: [...G.builds.keys()] }; for (const c of conns.values()) if (c.open) c.send(m); }
     tState += dt;
     if (tState > 0.1 || lastSwing) {
       tState = 0;

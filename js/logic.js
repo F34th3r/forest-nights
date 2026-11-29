@@ -362,18 +362,19 @@ export function makeSnap() {
   };
 }
 export function loadSnap(s) {
-  Object.assign(G, { day: s.day, t: s.t, night: s.night, nights: s.nights, traderDay: s.traderDay, pot: s.pot || [], nextId: Math.max(G.nextId, s.nextId), strongholdClear: s.strongholdClear, skipNight: s.skipNight });
-  apply({ e: 'fire', ...s.fire }); setFog(C.FOG_R[s.fire.level], true);
-  apply({ e: 'bench', b: s.bench });
-  for (const k in s.unlocked) apply({ e: 'unlock', k });
-  for (const [i, n] of s.dead) { setTree(i, false); G.deadTrees.set(i, n); }
-  for (const id of s.chests) { G.chestsOpen.add(id); const c = W.chests[id]; if (c) { c.openK = 1; c.mesh.userData.setOpen(1); } }
-  for (const [id, n] of s.bushes) { G.bushes.set(id, n); const b = W.bushes[id]; if (b) b.mesh.userData.setBerries(false); }
-  for (const b of s.builds) apply({ e: 'build', b, quiet: 1 });
-  apply({ e: 'items', list: s.items });
-  for (const d of s.ents) apply({ e: 'ent', d });
-  for (const k of KIDS) { G.kidFound[k.id] = s.kidFound[k.id]; if (s.kids[k.id]) apply({ e: 'kid', id: k.id, state: s.kids[k.id], quiet: 1 }); }
-  apply({ e: 'trader', on: s.traderDay, quiet: 1 });
+  const step = (name, fn) => { try { fn(); } catch (e) { console.error('sync ' + name, e); toast('Sync problem (' + name + '): ' + (e && e.message), 'bad'); } };
+  Object.assign(G, { day: s.day, t: s.t, night: s.night, nights: s.nights, traderDay: s.traderDay, pot: s.pot || [], nextId: Math.max(G.nextId, s.nextId || 1), strongholdClear: s.strongholdClear, skipNight: s.skipNight });
+  step('fire', () => { apply({ e: 'fire', ...s.fire }); setFog(C.FOG_R[s.fire.level], true); });
+  step('items', () => apply({ e: 'items', list: s.items || [] }));
+  step('bench', () => apply({ e: 'bench', b: s.bench }));
+  step('unlocks', () => { for (const k in (s.unlocked || {})) apply({ e: 'unlock', k }); });
+  step('trees', () => { for (const [i, n] of s.dead || []) { setTree(i, false); G.deadTrees.set(i, n); } });
+  step('chests', () => { for (const id of s.chests || []) { G.chestsOpen.add(id); const c = W.chests[id]; if (c && c.mesh) { c.openK = 1; c.mesh.userData.setOpen(1); } } });
+  step('bushes', () => { for (const [id, n] of s.bushes || []) { G.bushes.set(id, n); const b = W.bushes[id]; if (b && b.mesh) b.mesh.userData.setBerries(false); } });
+  step('builds', () => { for (const b of s.builds || []) apply({ e: 'build', b, quiet: 1 }); });
+  step('creatures', () => { for (const d of s.ents || []) apply({ e: 'ent', d }); });
+  step('kids', () => { for (const k of KIDS) { G.kidFound[k.id] = (s.kidFound || {})[k.id]; if ((s.kids || {})[k.id]) apply({ e: 'kid', id: k.id, state: s.kids[k.id], quiet: 1 }); } });
+  step('trader', () => apply({ e: 'trader', on: s.traderDay, quiet: 1 }));
   bus.emit('phaseSync');
 }
 // after loading a save the host has to rebuild its private AI fields

@@ -166,7 +166,8 @@ const handlers = {
     const s = readSave(auto ? MORNING : SAVE); if (!s) return;
     Me.cls = s.cls || Me.cls;
     let code = '';
-    if (auto && s.code) { try { await hostGame(s.code); code = s.code; } catch (e) { code = ''; } }
+    const want = s.code || makeCode();
+    try { await Promise.race([hostGame(want), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]); code = want; } catch (e) { code = ''; closeNet(); }
     enterGame(code ? 'host' : 'solo', s.snap.seed); loadSnap(s.snap); rehostEnts(); restoreInv(s.me);
     if (s.me && s.me.x != null && !auto) resetPlayer(s.me.x, s.me.z);
     ui.splash('Day ' + G.day, code ? 'room code ' + code : 'welcome back'); if (code) showRoom();

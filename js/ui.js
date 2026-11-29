@@ -275,7 +275,7 @@ export function initMenu(h) {
   $('btnSolo').onclick = () => { name(); h.solo(); };
   $('btnHost').onclick = () => { name(); status('Opening your camp...'); h.host().catch((e) => status('Could not host: ' + (e.message || e.type || e))); };
   $('btnJoin').onclick = () => { name(); const code = $('codeInput').value.trim().toUpperCase(); if (code.length < 4) { status('Type the room code your friend gave you.'); return; } status('Looking for camp ' + code + '...'); h.join(code).catch((e) => status(e.message || 'Could not join')); };
-  $('btnContinue').onclick = () => { name(); h.cont(); };
+  $('btnContinue').onclick = () => { name(); status('Opening your camp...'); h.cont(); };
   const j = new URLSearchParams(location.search).get('join'); if (j) { $('codeInput').value = j.toUpperCase().slice(0, 6); status('Invite code filled in. Pick your camper and press Join.'); }
 }
 export function showMenu(v) { $('menu').classList.toggle('hidden', !v); $('hud').classList.toggle('hidden', v); document.body.classList.toggle('ingame', !v); input.locked = v; }
