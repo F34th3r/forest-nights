@@ -49,6 +49,20 @@ body.touch #bars { top: 38%; left: calc(var(--u) * 1.2 + var(--sl)); }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transition: width 0.2s linear; }
 .bar .ic { position: absolute; left: calc(var(--u) * 1.3); top: 50%; width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); transform: translateY(-50%); background-size: contain; background-repeat: no-repeat; background-position: center; }
 #barFood i { background: #f47c3c; } #barHp { background: #7d1e2d; } #barHp i { background: #f5253c; }
+#bossBar { position: absolute; top: calc(var(--u) * 7); left: 50%; transform: translateX(-50%); width: min(70vw, 560px); text-align: center; pointer-events: none; z-index: 6; }
+#bossBar b { font: 800 calc(var(--u) * 2.6) Nunito, sans-serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; letter-spacing: 0.04em; }
+#bossBar .bb { margin-top: 4px; height: calc(var(--u) * 2.4); background: #2a0a10; border: 2px solid #0b0d10; border-radius: 6px; overflow: hidden; }
+#bossBar .bb i { display: block; height: 100%; width: 100%; background: linear-gradient(#ff5a5a, #c41a2a); transition: width 0.15s; }
+#flameChip { position: absolute; top: calc(var(--u) * 8.6); left: calc(var(--u) * 2.8 + var(--sl)); padding: 3px 12px; border-radius: 99px; font: 800 calc(var(--u) * 1.8) Nunito, sans-serif; color: #111; pointer-events: none; z-index: 5; box-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+#fishUI { position: absolute; left: 50%; bottom: calc(var(--u) * 16); transform: translateX(-50%); width: min(86vw, 420px); background: rgba(16,20,28,0.9); border: 3px solid #0b0d10; border-radius: 16px; padding: 10px 14px 12px; z-index: 20; text-align: center; touch-action: none; user-select: none; }
+#fishUI .ftitle { font: 800 18px Nunito, sans-serif; color: #ffe066; margin-bottom: 6px; }
+#fishUI .ftrack { position: relative; height: 30px; background: #1f4f7a; border-radius: 8px; overflow: hidden; border: 2px solid #0b0d10; }
+#fishZone { position: absolute; top: 0; bottom: 0; background: rgba(110,230,120,0.75); border-radius: 6px; }
+#fishHook { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 6px #fff; border-radius: 3px; }
+#fishUI .fprog { margin-top: 8px; height: 10px; background: #333; border-radius: 6px; overflow: hidden; } #fishUI .fprog i { display: block; height: 100%; background: #ffd23c; }
+#fishBtn { margin-top: 10px; width: 100%; padding: 14px; font: 800 18px Nunito, sans-serif; color: #fff; background: #2f8a4a; border: 3px solid #0b0d10; border-radius: 12px; touch-action: none; }
+#fishBtn.on { background: #3fbf5a; transform: scale(0.98); }
+.forgeRow .mats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; } .forgeRow .mat { font: 700 11px Nunito, sans-serif; padding: 1px 6px; border-radius: 99px; background: #2b3038; color: #cfd6dd; } .forgeRow .mat.ok { background: #2f6a3a; color: #e6ffe9; } .forgeRow .mat.no { background: #6a2a2a; color: #ffe0e0; }
 #barWarm { background: #24425e; } #barWarm i { background: #8fd8ff; }
 .ic.flake { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%23fff' stroke-width='3.5' stroke-linecap='round'%3E%3Cpath d='M20 4v32M6 12l28 16M6 28l28-16'/%3E%3Cpath d='M15 7l5 4 5-4M15 33l5-4 5 4' fill='none'/%3E%3C/g%3E%3C/svg%3E"); }
 #barStamina { background: #7a3600; } #barStamina i { background: #ffd400; } #barBattery i { background: #f8e23a; } #barBattery { background: #4a4a3a; }

@@ -98,7 +98,7 @@ const missingEnts = new Set();
 function recvState(m) {
   G.t = m.t; G.night = m.n; G.day = m.d;
   if (G.started) { const seen = new Set(); for (const a of m.e) { seen.add(a[0]); if (!G.ents.has(a[0]) && a[4] !== ST.DEAD) missingEnts.add(a[0]); } for (const id of [...G.ents.keys()]) if (!seen.has(id)) apply({ e: 'entGone', id }); }
-  for (const a of m.e) { const e = G.ents.get(a[0]); if (e) { e.x = a[1]; e.z = a[2]; e.ry = a[3]; if (e.st !== ST.DEAD && e.st !== ST.ATTACK || a[4] !== ST.IDLE) { if (e.st !== a[4] && !(e.st === ST.ATTACK && e.animT < 0.4)) e.st = a[4]; } } }
+  for (const a of m.e) { const e = G.ents.get(a[0]); if (e) { e.x = a[1]; e.z = a[2]; e.ry = a[3]; if (a[5] != null) e.y = a[5]; if (e.st !== ST.DEAD && e.st !== ST.ATTACK || a[4] !== ST.IDLE) { if (e.st !== a[4] && !(e.st === ST.ATTACK && e.animT < 0.4)) e.st = a[4]; } } }
   for (const q of m.p) { if (q.id === G.myId) continue; let p = G.players.get(q.id); if (!p) continue; recvPos(p, q); }
 }
 
@@ -117,7 +117,7 @@ export function netTick(dt, P) {
     tState += dt;
     if (tState > 0.1 || lastSwing) {
       tState = 0;
-      const e = []; for (const en of G.ents.values()) e.push([en.id, +en.x.toFixed(1), +en.z.toFixed(1), +en.ry.toFixed(2), en.st]);
+      const e = []; for (const en of G.ents.values()) e.push(en.y ? [en.id, +en.x.toFixed(1), +en.z.toFixed(1), +en.ry.toFixed(2), en.st, +en.y.toFixed(1)] : [en.id, +en.x.toFixed(1), +en.z.toFixed(1), +en.ry.toFixed(2), en.st]);
       const p = []; for (const q of G.players.values()) p.push(q.local ? { id: q.id, ...packMe(q) } : { id: q.id, x: q.tx, y: q.ty, z: q.tz, r: q.try_, s: q.spd, g: q.onGround ? 1 : 0, v: q.vy, d: q.down ? 1 : 0, l: q.lightOn ? 1 : 0, i: q.held, h: q.hp, ld: q.lightDist, la: q.lightAng, ...(q.sw || {}) });
       for (const q of G.players.values()) q.sw = null;
       const m = { k: 'S', t: +G.t.toFixed(1), n: G.night, d: G.day, e, p };

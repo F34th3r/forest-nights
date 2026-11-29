@@ -11,6 +11,10 @@ import { spawnVis, removeVis, spawnEnt, packEnt, damageEnt, setEntHooks, hostUpd
 import { mulberry32, weighted, dist, TAU, clamp, pick } from './util.js';
 import { Avatar, nameTag } from './avatar.js';
 import { handleBio, applyBio, bioDawn, bioDusk, burnK, setBioHooks } from './bioplay.js';
+import { ANVIL_POS } from './extra.js';
+import { isOwlNight, spawnOwl } from './bosses.js';
+import { makeAnvilStation } from './props2.js';
+import { FORGE, FLAMES } from './config.js';
 
 let scene; export const fx = [];        // running visual effects: {update(dt) -> bool}
 export const stations = {};             // fire, bench, grinder, board, trader npc...
@@ -123,6 +127,9 @@ export function apply(ev) {
     case 'fort': G.strongholdClear = true; toast('The Cultist Stronghold has fallen. The Ruby Chest is yours!', 'gold'); break;
     case 'skip': G.skipNight = ev.on; break;
     case 'snap': loadSnap(ev.s); break;
+    case 'anvil': G.anvil = { ...ev.a }; if (stations.anvil) stations.anvil.userData.setParts(G.anvil); if (ev.done) { toast('The Anvil is complete! You can forge weapons now.', 'gold'); bus.emit('sfx', 'levelup'); } break;
+    case 'flame': G.flame = ev.f; bus.emit('flame', ev.f); if (ev.f && ev.f.k) toast(`${FLAMES[ev.f.k].name}: ${FLAMES[ev.f.k].desc}`, 'gold'); break;
+    case 'bossDead': G.bossDead[ev.t] = true; break;
   }
 }
 function drawBoard() { if (stations.board) stations.board.userData.draw(KIDS.map((k) => ({ name: k.name, color: k.color, saved: G.kids[k.id] === 2, found: G.kidFound[k.id] }))); }
@@ -203,7 +210,7 @@ export function handle(pid, a) {
       } else emit({ e: 'treeHit', i: a.i });
       break;
     }
-    case 'hit': { const e = G.ents.get(a.id); if (e) damageEnt(e, a.dmg, pid, a.kx || 0, a.kz || 0); break; }
+    case 'hit': { const e = G.ents.get(a.id); if (e) { damageEnt(e, a.dmg, pid, a.kx || 0, a.kz || 0); if (a.fx === 'frost') e.slowT = 3; if (a.stun && !ENEMIES[e.t]?.boss && e.hp > 0) e.stun = Math.max(e.stun || 0, a.stun); } break; }
     case 'chest': {
       const c = W.chests[a.id]; if (!c || G.chestsOpen.has(a.id)) break;
       if (c.tier === 'ruby' && W.stronghold && dist(c.x, c.z, W.stronghold.x, W.stronghold.z) < 5 && !G.strongholdClear) { emit({ e: 'msg', text: 'Sealed. Clear the stronghold first.', cls: 'bad' }); break; }
@@ -241,6 +248,18 @@ export function handle(pid, a) {
     case 'fx': emit({ e: 'fx', ...a.f, by: pid }); break;
     case 'found': if (!G.kidFound[a.id]) emit({ e: 'kidFound', id: a.id }); break;
     case 'gave': emit({ e: 'item', it: newItem(a.t, a.x, a.z), from: { x: p.x, z: p.z, y: 3.5 } }); break;
+    case 'anvilPart': { if (!['front', 'back', 'base'].includes(a.part) || G.anvil[a.part]) { spawnItems(['anvil_' + a.part], ANVIL_POS.x, ANVIL_POS.z, 4, 6); break; } const an = { ...G.anvil, [a.part]: true }; emit({ e: 'anvil', a: an, done: an.front && an.back && an.base }); emit({ e: 'fx', k: 'toss', t: 'anvil_' + a.part, x: p.x, z: p.z, tx: ANVIL_POS.x, tz: ANVIL_POS.z }); break; }
+    case 'forge': {
+      const r = FORGE.find((f) => f.id === a.id), back = () => { if (a.used && a.used.length) spawnItems(a.used.filter((t) => ITEMS[t]), ANVIL_POS.x, ANVIL_POS.z, 4, 6); };
+      if (!r || !(G.anvil.front && G.anvil.back && G.anvil.base) || !canPay({ w: r.w, s: r.s })) { back(); emit({ e: 'msg', text: 'The forge could not make that.', cls: 'bad' }); break; }
+      emit({ e: 'bench', b: pay({ w: r.w, s: r.s }) }); emit({ e: 'fx', k: 'forge', x: ANVIL_POS.x, z: ANVIL_POS.z });
+      later(1.2, () => spawnItems([r.id], ANVIL_POS.x, ANVIL_POS.z, 4, 5.5, 3)); break;
+    }
+    case 'offer': {
+      const def = ITEMS[a.t]; if (!def || !def.offer || !FLAMES[def.offer]) break;
+      emit({ e: 'fx', k: 'toss', t: a.t, x: p.x, z: p.z, tx: 0, tz: 0 });
+      later(0.45, () => { emit({ e: 'flame', f: { k: def.offer, until: G.nights + 1, by: p.name } }); emit({ e: 'fx', k: 'offer', c: FLAMES[def.offer].color }); }); break;
+    }
   }
 }
 
@@ -255,7 +274,7 @@ export function hostTick(dt) {
   if (G.night && !G.stalkerOut && G.t > 6) { G.stalkerOut = true; spawnStalker(); }
   if (!G.night && !G.warned && G.raidTonight && G.t > C.DAY_LEN - 40) { G.warned = true; emit({ e: 'msg', text: 'Drums in the distance... cultists will attack tonight.', cls: 'bad' }); }
   // --- fire burns down
-  const f = G.fire; burnAcc += dt * C.FIRE_BURN * (G.night ? 1.25 : 0.8) * burnK(); fireSyncT += dt;
+  const f = G.fire; burnAcc += dt * C.FIRE_BURN * (G.night ? 1.25 : 0.8) * burnK() * (G.flame && G.flame.k === 'frost' ? 0.5 : 1); fireSyncT += dt;
   if (burnAcc >= 1 || (fireSyncT > 4 && burnAcc > 0.2)) { const nf = Math.max(0, f.fuel - burnAcc); burnAcc = 0; fireSyncT = 0; if (nf !== f.fuel) { emit({ e: 'fire', level: f.level, xp: f.xp, fuel: +nf.toFixed(1) }); if (nf <= 0) emit({ e: 'msg', text: 'The campfire went out!', cls: 'bad' }); else if (nf < 15 && f.fuel >= 15) emit({ e: 'msg', text: 'The campfire is burning low.', cls: 'bad' }); } }
   // --- cooking next to the fire
   cookT += dt;
@@ -273,6 +292,7 @@ function startNight() {
   G.stalkerOut = false;
   emit({ e: 'phase', night: true, day: G.day, nights: G.nights, t: 0 });
   bioDusk();
+  if (G.cfg.monster !== 0 && isOwlNight(G.nights + 1)) { emit({ e: 'msg', text: 'An enormous shape blots out the moon... The Night Owl hunts tonight!', cls: 'bad' }); later(18, () => { if (G.night && !G.over) spawnOwl(spawnEnt, safeR); }); }
   if (G.raidTonight) later(9, () => { if (G.night && !G.over) { const n = spawnRaid(); emit({ e: 'msg', text: `Cultist raid! ${n} of them are marching on the camp.`, cls: 'bad' }); emit({ e: 'fx', k: 'horn' }); } });
 }
 function startDay(fromNight, skipped) {
@@ -280,6 +300,7 @@ function startDay(fromNight, skipped) {
   const day = fromNight ? G.day + daysPerNight() : G.day;
   emit({ e: 'phase', night: false, day, nights: G.nights, t: 0, skipped });
   bioDawn();
+  if (G.flame && G.flame.k && G.nights >= G.flame.until) { if (G.flame.k === 'gold') emit({ e: 'gems', n: 2 }); emit({ e: 'flame', f: null }); }
   G.warned = false; G.raidTonight = G.cfg.raids !== 0 && G.nights >= 2 && (G.nights + 1) % 3 === 0;
   // growth & production
   const grow = []; for (const [i, n] of G.deadTrees) if (G.nights - n >= 3) grow.push(i); if (grow.length) emit({ e: 'treeGrow', list: grow });
@@ -305,12 +326,13 @@ export function initLogic(sc) {
   scene = sc;
   setEntHooks({
     emit,
-    hurt(pid, dmg, kind, sx, sz) { emit({ e: 'hurt', pid, dmg: kind === 'stalker' ? dmg : Math.round(dmg * diff().dmg * 10) / 10, kind, sx, sz }); },
+    hurt(pid, dmg, kind, sx, sz, extra) { emit({ e: 'hurt', pid, dmg: kind === 'stalker' ? dmg : Math.round(dmg * diff().dmg * (G.flame && G.flame.k === 'void' ? 1.2 : 1) * 10) / 10, kind, sx, sz, ...(extra || {}) }); },
     loot(e) {
       const def = ENEMIES[e.t], drops = [], killer = CLASSES.find((c) => c.id === (G.players.get(e.tgt) || {}).cls) || {};
       for (const [t, ch] of def.drops || []) if (rnd() < ch + (ITEMS[t] && ITEMS[t].kind === 'pelt' ? killer.pelts || 0 : 0)) drops.push(t);
       if (def.human && rnd() < 0.05) drops.push('diamond');
       if (G.evt === 'blood' && !def.passive) drops.push(rnd() < 0.5 ? 'coin_pile' : 'coin');
+      if (G.flame && G.flame.k === 'void' && !def.passive) drops.push('coin_pile');
       if (drops.length) later(0.5, () => spawnItems(drops, e.x, e.z, 1, 3.5, 2));
     },
   });
@@ -318,6 +340,7 @@ export function initLogic(sc) {
   bus.on('fortClear', () => { if (!G.strongholdClear) { emit({ e: 'fort' }); spawnItems(['forest_gem', 'cultist_gem', 'cultist_gem'], W.stronghold.x, W.stronghold.z, 7, 10, 3); emit({ e: 'gems', n: 8 }); } });
   bus.on('hostFx', (f) => emit({ e: 'fx', ...f }));
   setBioHooks({ emit, spawnItems });
+  bus.on('bossDown', (e) => { const n = ENEMIES[e.t].name; if (e.t !== 'owl') emit({ e: 'bossDead', t: e.t }); emit({ e: 'msg', text: `${n} has been defeated!`, cls: 'gold' }); emit({ e: 'gems', n: e.t === 'owl' ? 4 : 6 }); emit({ e: 'fx', k: 'bossDown', x: e.x, z: e.z }); });
 }
 
 // static scene pieces that every peer builds (camp, chests, bushes)
@@ -338,6 +361,7 @@ export function buildCamp() {
   }
   for (const c of W.chests) { c.mesh = PR.makeChest(c.tier); c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.ry; addStatic(c.mesh, c.x, c.z); c.openK = 0; c.mesh.userData.setOpen(0); phys.addBox(c.x, c.z, 4, 2.8, c.ry, 2.6, { cam: false }); }
   for (const b of W.bushes) { b.mesh = PR.makeBerryBush(); b.mesh.position.set(b.x, 0, b.z); addStatic(b.mesh, b.x, b.z); phys.addCircle(b.x, b.z, 2, 3, { cam: false }); }
+  stations.anvil = makeAnvilStation(itemModel); stations.anvil.position.set(ANVIL_POS.x, 0, ANVIL_POS.z); stations.anvil.rotation.y = ANVIL_POS.ry; stations.anvil.userData.setParts(G.anvil || {}); scene.add(stations.anvil); phys.addCircle(ANVIL_POS.x, ANVIL_POS.z, 2.6, 3, { cam: false }); phys.addCircle(ANVIL_POS.x - 3.4 * Math.cos(ANVIL_POS.ry), ANVIL_POS.z + 3.4 * Math.sin(ANVIL_POS.ry), 1.6, 1.8, { cam: false });
   stations.fireLabel = { x: 0, y: 13, z: 0 };
 }
 
@@ -386,7 +410,7 @@ export function makeSnap() {
     items: [...G.items.values()].map((i) => ({ id: i.id, t: i.t, x: i.x, z: i.z, ry: i.ry, cookT: i.cookT })),
     builds: [...G.builds.values()].map((b) => ({ id: b.id, t: b.t, x: b.x, z: b.z, ry: b.ry, grown: b.grown })),
     ents: [...G.ents.values()].filter((e) => e.st !== ST.DEAD).map(packEnt),
-    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees], nodes: [...G.nodes], wx: G.wx, evt: G.evt,
+    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees], nodes: [...G.nodes], wx: G.wx, evt: G.evt, anvil: G.anvil, flame: G.flame, bossDead: G.bossDead,
   };
 }
 export function loadSnap(s) {
@@ -403,6 +427,7 @@ export function loadSnap(s) {
   step('creatures', () => { for (const d of s.ents || []) apply({ e: 'ent', d }); });
   step('kids', () => { for (const k of KIDS) { G.kidFound[k.id] = (s.kidFound || {})[k.id]; if ((s.kids || {})[k.id]) apply({ e: 'kid', id: k.id, state: s.kids[k.id], quiet: 1 }); } });
   step('trader', () => apply({ e: 'trader', on: s.traderDay, quiet: 1 }));
+  step('anvil', () => { apply({ e: 'anvil', a: s.anvil || {} }); G.flame = s.flame || null; bus.emit('flame', G.flame); G.bossDead = { ...(s.bossDead || {}) }; });
   step('biomes', () => { for (const [id, n] of s.nodes || []) apply({ e: 'node', id, n }); apply({ e: 'wx', wx: s.wx || 'clear', evt: s.evt || null }); });
   bus.emit('phaseSync');
 }

@@ -1,5 +1,5 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {
@@ -117,6 +117,39 @@ export const ITEMS = {
   ammo_rifle:    { name: 'Rifle Ammo', kind: 'ammo', n: 6 },
   ammo_shotgun:  { name: 'Shotgun Ammo', kind: 'ammo', n: 6 },
   ammo_bolt:     { name: 'Crossbow Bolts', kind: 'ammo', n: 8 },
+  // ---------------- fishing ----------------
+  old_rod:  { name: 'Old Fishing Rod', kind: 'rod', hot: 1, power: 1, tier: 0 },
+  good_rod: { name: 'Good Fishing Rod', kind: 'rod', hot: 1, power: 1.6, tier: 2 },
+  perch:   { name: 'Perch', kind: 'food', food: 14, cook: 'cooked_perch', meat: 1, raw: 1, fish: 1 },
+  cooked_perch: { name: 'Cooked Perch', kind: 'food', food: 40, meat: 1 },
+  trout:   { name: 'Trout', kind: 'food', food: 18, cook: 'cooked_trout', meat: 1, raw: 1, fish: 1 },
+  cooked_trout: { name: 'Cooked Trout', kind: 'food', food: 55, meat: 1 },
+  salmon:  { name: 'Salmon', kind: 'food', food: 24, cook: 'cooked_salmon', meat: 1, raw: 1, fish: 1 },
+  cooked_salmon: { name: 'Cooked Salmon', kind: 'food', food: 80, hp: 10, meat: 1 },
+  eel:     { name: 'Eel', kind: 'food', food: 20, cook: 'cooked_eel', meat: 1, raw: 1, fish: 1 },
+  cooked_eel: { name: 'Cooked Eel', kind: 'food', food: 70, meat: 1 },
+  frost_fish: { name: 'Frost Fish', kind: 'food', food: 22, cook: 'cooked_frost_fish', meat: 1, raw: 1, fish: 1 },
+  cooked_frost_fish: { name: 'Cooked Frost Fish', kind: 'food', food: 75, hp: 15, meat: 1 },
+  golden_fish: { name: 'Golden Fish', kind: 'mat', offer: 'gold', fish: 1 },
+  old_boot: { name: 'Old Boot', kind: 'scrap', scrap: 2 },
+  // ---------------- anvil + forged gear ----------------
+  anvil_front: { name: 'Anvil Front', kind: 'mat', anvil: 'front' },
+  anvil_back:  { name: 'Anvil Back', kind: 'mat', anvil: 'back' },
+  anvil_base:  { name: 'Anvil Base', kind: 'mat', anvil: 'base' },
+  iron_sword:  { name: 'Iron Sword', kind: 'melee', hot: 1, dmg: 40, cd: 0.45, range: 11, tier: 2 },
+  war_hammer:  { name: 'War Hammer', kind: 'melee', hot: 1, dmg: 105, cd: 1.1, range: 10.5, tier: 3, stun: 1.2 },
+  frost_blade: { name: 'Frost Blade', kind: 'melee', hot: 1, dmg: 46, cd: 0.45, range: 11, tier: 3, frost: 1 },
+  amber_bow:   { name: 'Amber Bow', kind: 'gun', hot: 1, dmg: 52, cd: 0.55, mag: 1, reload: 0.9, ammo: 'ammo_arrow', range: 230, tier: 3, bolt: 1 },
+  fairy_wand:  { name: 'Fairy Wand', kind: 'throw', hot: 1, dmg: 34, cd: 0.5, range: 150, tier: 3, magic: 1 },
+  meteor_axe:  { name: 'Meteor Axe', kind: 'tool', hot: 1, dmg: 52, tree: 140, cd: 0.42, range: 9.5, tier: 2.5 },
+  frost_armor: { name: 'Frost Armor', kind: 'armor', hot: 1, dr: 0.35, warm: 0.5, tier: 3 },
+  ammo_arrow:  { name: 'Arrows', kind: 'ammo', n: 12 },
+  // ---------------- corrupted gear (Corrupted Chests): strong, but it bites back ----------------
+  void_blade: { name: 'Void Blade', kind: 'melee', hot: 1, dmg: 72, cd: 0.5, range: 11.5, tier: 3, cursed: 2 },
+  void_axe:   { name: 'Void Axe', kind: 'tool', hot: 1, dmg: 50, tree: 95, cd: 0.4, range: 9.5, tier: 2.6, cursed: 1 },
+  void_armor: { name: 'Void Armor', kind: 'armor', hot: 1, dr: 0.5, tier: 3, hungry: 1.3 },
+  // ---------------- boss drops ----------------
+  owl_feather: { name: 'Owl Feather', kind: 'mat', offer: 'owl' },
   // ---------------- biome materials (go into the sack) ----------------
   frost_crystal: { name: 'Frost Crystal', kind: 'mat', offer: 'frost' },
   amber:         { name: 'Amber', kind: 'mat', offer: 'amber' },
@@ -166,6 +199,26 @@ export const RECIPES = [
   { id: 'time_machine', name: 'Temporal Accelerometer', tier: 5, s: 40, w: 40, f: 1, once: 1, place: 1, desc: 'Once per day: skip the coming night.' },
 ];
 export const BEDS = ['old_bed', 'bed', 'good_bed', 'giant_bed'];
+// Anvil: costs come from the bench (w, s) plus materials carried in the sack (m)
+export const FORGE = [
+  { id: 'iron_sword', s: 15, m: { iron_ore: 3 }, desc: 'A balanced blade. 40 damage, quick.' },
+  { id: 'meteor_axe', s: 20, m: { meteor_shard: 4 }, desc: 'Fells almost any tree in one hit.' },
+  { id: 'war_hammer', s: 30, w: 10, m: { iron_ore: 5 }, desc: '105 damage and stuns. Slow swing.' },
+  { id: 'frost_blade', s: 20, m: { frost_crystal: 4 }, desc: '46 damage. Hits slow enemies down.' },
+  { id: 'amber_bow', w: 25, m: { amber: 3 }, desc: 'Long range bow, 52 damage. Uses Arrows.' },
+  { id: 'ammo_arrow', w: 5, s: 1, m: {}, desc: '12 Arrows for the Amber Bow.' },
+  { id: 'fairy_wand', s: 10, m: { fairy_dust: 4, amber: 1 }, desc: 'Fires magic bolts. Never needs ammo.' },
+  { id: 'frost_armor', s: 25, m: { frost_crystal: 5, polar_pelt: 1 }, desc: '35% less damage and keeps you warm.' },
+];
+// Fire offerings: drop one of these into the campfire for a blessing that lasts until the next dawn after a night
+export const FLAMES = {
+  frost: { name: 'Frost Flame', color: 0x7ad7ff, desc: 'The fire burns 50% slower.' },
+  amber: { name: 'Amber Flame', color: 0xffb02e, desc: 'The safe light reaches 30% further.' },
+  void:  { name: 'Void Flame', color: 0xb04fff, desc: 'Enemies drop extra coins, but they hit harder.' },
+  fairy: { name: 'Fairy Flame', color: 0xff7ad9, desc: 'Everyone in the light heals 3x faster.' },
+  gold:  { name: 'Golden Flame', color: 0xffe066, desc: '+2 gems at dawn for everyone.' },
+  owl:   { name: 'Owl Flame', color: 0xe8e2d8, desc: 'The Stalker sees 40% less far tonight.' },
+};
 
 export const ENEMIES = {
   bunny:     { name: 'Bunny', hp: 20, dmg: 0, speed: 14, flee: 20, r: 1.2, drops: [['morsel', 1], ['bunny_foot', 0.4]], passive: 1 },
@@ -180,15 +233,19 @@ export const ENEMIES = {
   jaguar:      { name: 'Jaguar', hp: 95, dmg: 15, speed: 25, aggro: 70, atkCd: 1.5, wind: 0.4, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['jaguar_pelt', 0.4], ['coin', 0.5]] },
   crawler:     { name: 'Cave Crawler', hp: 48, dmg: 10, speed: 19, aggro: 55, atkCd: 1.3, wind: 0.35, atkRange: 6, r: 1.8, drops: [['iron_ore', 0.35], ['coin', 0.4]] },
   corrupt_wolf: { name: 'Corrupted Wolf', hp: 130, dmg: 21, speed: 23, aggro: 85, atkCd: 1.5, wind: 0.42, atkRange: 8, r: 2.6, drops: [['steak', 1], ['void_shard', 0.5], ['coin_pile', 0.5]] },
+  owl:        { name: 'The Night Owl', hp: 900, dmg: 26, speed: 30, aggro: 200, atkCd: 9, r: 4.2, boss: 1, fly: 1, drops: [['owl_feather', 1], ['owl_feather', 1], ['cultist_gem', 1], ['coin_pile', 1], ['coin_pile', 1], ['diamond', 0.5]] },
+  frost_golem: { name: 'Frost Golem', hp: 1400, dmg: 34, speed: 11, aggro: 75, atkCd: 3.2, wind: 1.1, atkRange: 11, r: 4.5, boss: 1, leash: 60, drops: [['anvil_front', 1], ['frost_crystal', 1], ['frost_crystal', 1], ['frost_crystal', 1], ['diamond', 1], ['coin_pile', 1], ['coin_pile', 1]] },
+  serpent:    { name: 'Jungle Serpent', hp: 1100, dmg: 26, speed: 17, aggro: 80, atkCd: 2.6, wind: 0.7, atkRange: 9, r: 3.2, boss: 1, leash: 70, drops: [['anvil_back', 1], ['amber', 1], ['amber', 1], ['amber', 1], ['diamond', 1], ['coin_pile', 1], ['coin_pile', 1]] },
+  queen:      { name: 'Crawler Queen', hp: 1200, dmg: 30, speed: 15, aggro: 50, atkCd: 2.4, wind: 0.6, atkRange: 9, r: 4, boss: 1, leash: 34, drops: [['anvil_base', 1], ['iron_ore', 1], ['iron_ore', 1], ['iron_ore', 1], ['iron_ore', 1], ['diamond', 1], ['coin_pile', 1]] },
   stalker:   { name: 'The Stalker', hp: 1e9, dmg: 30, speed: 21, aggro: 150, atkCd: 2.4, atkRange: 7.5, r: 2.2, immortal: 1 },
 };
 
 // chest loot: [item, weight]
 export const CHESTS = {
-  common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['coin', 14], ['coin_pile', 4], ['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
-  good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['coin_pile', 12], ['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
-  gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['coin_pile', 16], ['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
-  corrupt: { name: 'Corrupted Chest', n: [3, 4], hold: 7, loot: [['void_shard', 16], ['coin_pile', 12], ['medkit', 8], ['shotgun', 5], ['scythe', 4], ['ammo_shotgun', 8], ['cultist_gem', 6], ['diamond', 5]] },
+  common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['coin', 14], ['coin_pile', 4], ['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4], ['old_rod', 4]] },
+  good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['coin_pile', 12], ['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6], ['old_rod', 4]] },
+  gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['coin_pile', 16], ['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4], ['good_rod', 4], ['anvil_front', 1.5], ['anvil_back', 1.5], ['anvil_base', 1.5]] },
+  corrupt: { name: 'Corrupted Chest', n: [3, 4], hold: 7, loot: [['void_shard', 16], ['coin_pile', 12], ['medkit', 8], ['void_blade', 7], ['void_axe', 6], ['void_armor', 5], ['shotgun', 4], ['ammo_shotgun', 8], ['cultist_gem', 6], ['diamond', 5]] },
   ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 9, loot: [['coin_pile', 14], ['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
 };
 
@@ -238,6 +295,9 @@ export const CLASSES = [
   { id: 'big_game_hunter', name: 'Big Game Hunter', cost: 150, desc: 'Rifle and 12 rounds. Guns deal 25% more, pelts drop far more often.', kit: ['rifle'], ammo: { ammo_rifle: 12 }, ranged: 1.25, pelts: 0.4 },
   { id: 'vampire', name: 'Vampire', cost: 150, desc: 'Starts with a Scythe. Melee hits heal you. Faster at night.', kit: ['scythe'], lifesteal: 0.2, nightSpeed: 1.08 },
   { id: 'gunslinger', name: 'Gunslinger', cost: 150, desc: 'Revolver with 36 rounds. Guns deal 30% more and reload faster.', kit: ['revolver'], ammo: { ammo_revolver: 36 }, ranged: 1.3, reload: 0.6 },
+  { id: 'fisherman', name: 'Fisherman', cost: 15, desc: 'Starts with an Old Fishing Rod. Fish bite faster and are easier to reel in.', kit: ['old_rod'], fishing: 1 },
+  { id: 'smith', name: 'Smith', cost: 60, desc: 'Starts with an Iron Sword. The anvil needs 1 less of every material.', kit: ['iron_sword'], forge: 1 },
+  { id: 'monster_hunter', name: 'Monster Hunter', cost: 160, desc: 'Starts with a Rifle. 50% more damage against bosses.', kit: ['rifle'], ammo: { ammo_rifle: 12 }, bossK: 1.5 },
   { id: 'woodsman', name: 'Woodsman', cost: 150, desc: 'Starts with a Strong Axe. Trees drop lots of extra logs.', kit: ['strong_axe'], logs: 0.7, noOldAxe: 1 },
 ];
 
@@ -245,6 +305,6 @@ export const SKINS = 'abcefjkmnopq'.split('');   // selectable avatar looks (CC0
 
 // Mossy-coin shops. inc: price rise per purchase (per player)
 export const SHOPS = {
-  tools: { name: 'Tool Trader', items: [{ t: 'bandage', p: 25, inc: 25 }, { t: 'medkit', p: 70, inc: 20 }, { t: 'ammo_revolver', p: 12 }, { t: 'ammo_rifle', p: 18 }, { t: 'ammo_shotgun', p: 18 }, { t: 'ammo_bolt', p: 12 }, { t: 'old_flashlight', p: 20 }, { t: 'strong_flashlight', p: 90 }, { t: 'good_sack', p: 60 }, { t: 'good_axe', p: 45 }, { t: 'spear', p: 40 }] },
+  tools: { name: 'Tool Trader', items: [{ t: 'bandage', p: 25, inc: 25 }, { t: 'medkit', p: 70, inc: 20 }, { t: 'ammo_revolver', p: 12 }, { t: 'ammo_rifle', p: 18 }, { t: 'ammo_shotgun', p: 18 }, { t: 'ammo_bolt', p: 12 }, { t: 'old_flashlight', p: 20 }, { t: 'strong_flashlight', p: 90 }, { t: 'good_sack', p: 60 }, { t: 'good_axe', p: 45 }, { t: 'spear', p: 40 }, { t: 'old_rod', p: 35 }, { t: 'good_rod', p: 120 }, { t: 'ammo_arrow', p: 10 }] },
   market: { name: 'Market', items: [{ t: 'cooked_steak', p: 8 }, { t: 'stew', p: 20 }, { t: 'cake', p: 15 }, { t: 'carrot', p: 3 }, { t: 'apple', p: 3 }, { t: 'coal', p: 6 }, { t: 'canister', p: 18 }, { t: 'sapling', p: 4 }, { t: 'bandage', p: 30, inc: 25 }] },
 };

@@ -8,7 +8,7 @@ import { G, Me, bus, toast, resetState, loadProfile, saveProfile, isHost, daysPe
 import { input, initInput, pollInput, endFrame } from './input.js';
 import { P, initPlayer, resetPlayer, updatePlayer, updateCamera } from './player.js';
 import { W, generate, buildWorld, updateWorld, setFogColor, setFog, setTree } from './world.js';
-import { initEnts, updateEntVisuals, ST } from './ents.js';
+import { initEnts, updateEntVisuals, ST, spawnEnt } from './ents.js';
 import { initLogic, buildCamp, populateNewWorld, hostTick, updateLogicVisuals, makeSnap, loadSnap, rehostEnts, fx, apply, emit, act } from './logic.js';
 import { initPlayers, addPlayer, clearPlayers, updatePlayers, setHeld } from './players.js';
 import * as inv from './inv.js';
@@ -18,6 +18,7 @@ import { initAudio, sfx, sfxAt, music, loop, setListener, vol, setVol } from './
 import { itemModel } from './items3d.js';
 import { initWeather, updateWeather, meteorFx, snapWeather, wxDebug } from './weather.js';
 import { updateBiomeVisuals, bioVis, BIO_NAME } from './biomes.js';
+import { initExtra, ANVIL_POS, flameInfo } from './extra.js';
 import { $, clamp, lerp, damp, isTouch, dist } from './util.js';
 
 const canvas = $('c');
@@ -73,6 +74,7 @@ function updateEnv(dt) {
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18) * (1 - wm.caveK * 0.6) * (1 - wm.rainK * 0.25) + wm.flashK * 2.6;
   if (wm.bloodK > 0.01) { hemi.color.lerp(WXC.bloodLight, wm.bloodK * 0.85); hemi.groundColor.lerp(WXC.blood, wm.bloodK); hemi.intensity *= 1 + wm.bloodK * 0.5; }
   U.uBlood.value = wm.bloodK;
+  { const fl = flameInfo(); U.uFlameK.value = damp(U.uFlameK.value, fl ? 0.85 : 0, 2, dt); if (fl) U.uFlameTint.value.set(fl.color); }
   sun.color.copy(DAY.sun).lerp(tmpC.set(0xffb070), dusk * 0.8).lerp(NIGHT.sun, k); sun.intensity = lerp(1.5, 0.3, k) * (1 - wm.caveK * 0.85) * (1 - wm.rainK * 0.5) + wm.flashK * 1.5;
   if (wm.bloodK > 0.01) sun.color.lerp(WXC.bloodLight, wm.bloodK);
   // shadow frustum follows the player, snapped to texels so shadows do not swim
@@ -102,6 +104,14 @@ function projectile(obj, ax, ay, az, bx, by, bz, speed) {
   const d = Math.hypot(bx - ax, by - ay, bz - az), dur = Math.max(0.03, d / speed); let t = 0;
   fx.push({ update(dt) { t += dt; const k = Math.min(1, t / dur); obj.position.set(lerp(ax, bx, k), lerp(ay, by, k), lerp(az, bz, k)); if (k >= 1) { scene.remove(obj); return false; } return true; } });
 }
+function ringFx(x, z, r, life, color, fill = false) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r * (fill ? 0.2 : 0.9), r, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.25, z); scene.add(m);
+  let t = 0; fx.push({ update(dt) { t += dt; const k = t / life; m.material.opacity = fill ? 0.7 * (1 - k) : 0.25 + 0.5 * Math.abs(Math.sin(t * 12)); if (fill) m.scale.setScalar(0.4 + k * 0.8); if (t > life) { scene.remove(m); m.geometry.dispose(); return false; } return true; } });
+}
+function arcFx(obj, ax, ay, az, bx, by, bz, dur, h) {
+  scene.add(obj); let t = 0;
+  fx.push({ update(dt) { t += dt / dur; const k = Math.min(1, t); obj.position.set(lerp(ax, bx, k), lerp(ay, by, k) + Math.sin(k * Math.PI) * h, lerp(az, bz, k)); obj.rotation.x += dt * 6; if (k >= 1) { scene.remove(obj); return false; } return true; } });
+}
 function floatText(x, y, z, text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'); g.font = "400 44px 'Gochi Hand', cursive"; g.textAlign = 'center'; g.lineWidth = 7; g.strokeStyle = '#111'; g.strokeText(text, 128, 46); g.fillStyle = color; g.fillText(text, 128, 46);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthTest: false, fog: false })); s.scale.set(9, 2.25, 1); s.position.set(x, y, z); scene.add(s);
@@ -118,6 +128,17 @@ function wireFx() {
     else if (f.k === 'saw') { sawT = f.t; if (bioVis.sawmill) sfxAt('grind', bioVis.sawmill.position.x, bioVis.sawmill.position.z, 0.9, 1.3); }
     else if (f.k === 'bless') { for (let i = 0; i < 3; i++) burst(f.x, 4 + i, f.z, [0xff7ad9, 0x7ad7ff, 0xfff2a0][i], 8, 14, 0.3); sfxAt('levelup', f.x, f.z, 0.6, 1.4); if (f.pid === G.myId) { Me.hp = inv.maxHp(); Me.hunger = Math.min(C.HUNGER, Me.hunger + 40); Me.warm = 100; P.boostT = 8; toast('The fairies bless you: healed, fed and fast for a while!', 'good'); } }
     else if (f.k === 'meteor') meteorFx(f.x, f.z, fx, burst);
+    else if (f.k === 'ring') ringFx(f.x, f.z, f.r, f.t || 1, 0x9fe4ff);
+    else if (f.k === 'slam') { burst(f.x, 1, f.z, 0xdfe8ef, 18, 30, 0.7); ringFx(f.x, f.z, f.r, 0.35, 0xffffff, true); sfxAt('impact', f.x, f.z, 1, 0.5, 300); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 60) P.shake = Math.max(P.shake, 1.2 - d / 60); }
+    else if (f.k === 'iceball') { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 0), new THREE.MeshBasicMaterial({ color: 0xa8dcf4 })); arcFx(b, f.x, 16, f.z, f.tx, 0.5, f.tz, 1.1, 22); sfxAt('swing', f.x, f.z, 0.8, 0.5); ringFx(f.tx, f.tz, 6, 1.1, 0x9fe4ff); }
+    else if (f.k === 'iceHit') { burst(f.x, 1, f.z, 0xa8dcf4, 14, 22, 0.5); sfxAt('clang', f.x, f.z, 0.9, 1.5); }
+    else if (f.k === 'owl') sfxAt('owl', f.x, f.z, 1, 1, 500);
+    else if (f.k === 'owlLand') { burst(f.x, 1, f.z, 0x8a6a4a, 14, 24, 0.5); sfxAt('impact', f.x, f.z, 1, 0.7, 260); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 50) P.shake = Math.max(P.shake, 1 - d / 50); }
+    else if (f.k === 'hiss') sfxAt('stalker', f.x, f.z, 0.6, 1.8, 200);
+    else if (f.k === 'magic') { const b = new THREE.Group(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff7ad9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(3, 3, 1); b.add(s, new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }))); const l = f.lines[0]; projectile(b, f.x, f.y, f.z, l[0], l[1], l[2], 110); sfxAt('swing', f.x, f.z, 0.5, 2.2); later(Math.hypot(l[0] - f.x, l[2] - f.z) / 110, () => burst(l[0], l[1], l[2], 0xff7ad9, 6, 10, 0.25)); }
+    else if (f.k === 'forge') { sfxAt('anvil', f.x, f.z, 1); for (let i = 0; i < 3; i++) later(i * 0.35, () => burst(f.x, 3.4, f.z, 0xffb040, 6, 10, 0.18)); }
+    else if (f.k === 'offer') { const c = f.c; later(0.05, () => { burst(0, 6, 0, c, 30, 34, 0.5); flash(0, 8, 0, c, 40, 0.5); }); sfx('levelup', 0.7, 1.3); }
+    else if (f.k === 'bossDown') { burst(f.x, 4, f.z, 0xffd23c, 30, 36, 0.6); flash(f.x, 6, f.z, 0xffd23c, 50, 0.6); sfx('levelup'); ui.splash('Boss defeated!', 'loot is waiting'); }
     else if (f.k === 'boom') { burst(f.x, 1, f.z, 0xff8a2e, 16, 26, 0.6); burst(f.x, 1, f.z, 0x3a3232, 10, 20, 0.8); flash(f.x, 3, f.z, 0xffa040, 30, 0.3); sfxAt('impact', f.x, f.z, 1, 0.6, 400); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 120) P.shake = Math.max(P.shake, 1 - d / 120); }
   });
   bus.on('floatText', floatText);
@@ -327,7 +348,7 @@ async function boot() {
   ui.setLoad(0.85, 'Lighting the fire...');
   await new Promise((r) => setTimeout(r, 30));
   ui.renderIcons(renderer);
-  initLogic(scene); inv.initInv(scene); initWeather(scene); initInput($('touch')); wireFx();
+  initLogic(scene); inv.initInv(scene); initWeather(scene); initExtra(scene); initInput($('touch')); wireFx();
   ui.initUI(handlers); ui.initMenu(handlers);
   resetState((Math.random() * 1e9) | 0, 'solo');
   migrateOld();
@@ -351,7 +372,7 @@ async function boot() {
   if (retry && loadWorld(retry)) handlers.play(retry, { morning: true }).catch((e) => toast(e.message, 'bad'));
   addEventListener('beforeunload', () => saveGame(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
-  window.__game = { wxDebug, setNightK: (v) => { nightK = v; snapWeather(); }, G, Me, P, W, worlds: { listWorlds, loadWorld }, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
+  window.__game = { spawnEnt, wxDebug, setNightK: (v) => { nightK = v; snapWeather(); }, G, Me, P, W, worlds: { listWorlds, loadWorld }, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
   window.DONE = true;
 }
 boot().catch((e) => { console.error(e); $('loadText').textContent = 'Something went wrong while loading: ' + e.message; });

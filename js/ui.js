@@ -6,6 +6,8 @@ import { $, el, fmtTime, clamp, dist } from './util.js';
 import { itemModel, heldModel, hasHeld } from './items3d.js';
 import { makeBuild } from './props.js';
 import { bioAt } from './biomes.js';
+import { forgeCost, tryForge, nearestBoss, flameInfo, FORGE } from './extra.js';
+import { ENEMIES as ENEMIES_ } from './config.js';
 import { Avatar } from './avatar.js';
 import { P, camera } from './player.js';
 import { input } from './input.js';
@@ -123,6 +125,9 @@ const v3 = new THREE.Vector3(); let promptKey = '', lastDay = -1, lastClock = ''
 export function updateHUD(dt) {
   const set = (id, frac, show) => { const b = $(id); b.classList.toggle('hidden', !show); if (show) b.firstElementChild.style.width = clamp(frac, 0, 1) * 100 + '%'; };
   set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / inv.maxHp(), Me.hp < inv.maxHp() - 0.5); 
+  { const b = nearestBoss(P.pos.x, P.pos.z, ST), bar = $('bossBar'); bar.classList.toggle('hidden', !b); if (b) { $('bossName').textContent = ENEMIES_[b.t].name; $('bossFill').style.width = clamp(b.hp / b.maxHp, 0, 1) * 100 + '%'; } }
+  { const f = flameInfo(), chip = $('flameChip'); chip.classList.toggle('hidden', !f); if (f) { chip.textContent = f.name; chip.style.background = '#' + f.color.toString(16).padStart(6, '0'); } }
+  if (Me.fish && Me.fish.phase === 'bite') { $('fishUI').classList.remove('hidden'); $('fishTitle').textContent = 'A bite! Hold to reel!'; } else if (Me.fish && Me.fish.phase === 'reel') $('fishTitle').textContent = 'Keep the hook in the green!'; else if (!Me.fish) $('fishUI').classList.add('hidden');
   const hd = inv.heldDef(); set('barBattery', Me.battery, !!(hd && hd.kind === 'light')); set('barWarm', (Me.warm ?? 100) / 100, !!Me.cold);
   $('vignette').style.opacity = clamp(Me.dmgFlash * 0.9 + (Me.hp < 30 ? (30 - Me.hp) / 60 : 0), 0, 1);
   if (G.day !== lastDay) { lastDay = G.day; $('dayLabel').textContent = 'Day ' + G.day; }
@@ -229,6 +234,31 @@ function renderShop() {
   }
 }
 bus.on('openShop', (i) => { shopIdx = i; show('shopPanel'); renderShop(); });
+// ------------------------------------------------------------------ anvil
+function renderForge() {
+  if (!open.has('forgePanel')) return;
+  $('forgeBench').textContent = `${G.bench.wood} wood · ${G.bench.scrap} scrap`;
+  const list = $('forgeList'); list.innerHTML = ''; const c = inv.cls();
+  for (const r of FORGE) {
+    const cost = forgeCost(r, c), d = ITEMS[r.id]; let ok = G.bench.wood >= cost.w && G.bench.scrap >= cost.s;
+    const pills = []; if (cost.w) pills.push(`<span class="mat ${G.bench.wood >= cost.w ? 'ok' : 'no'}">${cost.w} wood</span>`); if (cost.s) pills.push(`<span class="mat ${G.bench.scrap >= cost.s ? 'ok' : 'no'}">${cost.s} scrap</span>`);
+    for (const k in cost.m) { const have = inv.sackCount((t) => t === k), g = have >= cost.m[k]; if (!g) ok = false; pills.push(`<span class="mat ${g ? 'ok' : 'no'}">${have}/${cost.m[k]} ${ITEMS[k].name}</span>`); }
+    const row = el('div', 'trade forgeRow', `<img src="${icons[r.id]}"><div class="grow">${d.name}<small>${r.desc}</small><div class="mats">${pills.join('')}</div></div>`);
+    const b = el('button', 'btn green', 'Forge'); b.disabled = !ok; b.onclick = () => { tryForge(r, c, act, canPay, inv.sackCount, inv.removeFromSack); renderForge(); };
+    row.appendChild(b); list.appendChild(row);
+  }
+}
+bus.on('openForge', () => { show('forgePanel'); renderForge(); });
+bus.on('benchChanged', renderForge); bus.on('inv', renderForge);
+// ------------------------------------------------------------------ fishing minigame
+{ const btn = () => $('fishBtn'); const on = (v) => (e) => { window.__fishHold = v; btn().classList.toggle('on', v); if (e.cancelable) e.preventDefault(); };
+  setTimeout(() => { const b = btn(); if (!b) return; b.addEventListener('pointerdown', on(true)); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, on(false)); addEventListener('keydown', (e) => { if (e.code === 'Space' && Me.fish) { window.__fishHold = true; e.preventDefault(); } }); addEventListener('keyup', (e) => { if (e.code === 'Space') window.__fishHold = false; }); }, 0); }
+bus.on('fishUI', (f) => {
+  const ui = $('fishUI'); if (!f || f.phase !== 'reel') { ui.classList.add('hidden'); window.__fishHold = false; return; }
+  ui.classList.remove('hidden');
+  $('fishZone').style.left = ((f.zx - f.zone / 2) * 100) + '%'; $('fishZone').style.width = (f.zone * 100) + '%';
+  $('fishHook').style.left = (f.mx * 100) + '%'; $('fishProg').style.width = (f.prog * 100) + '%';
+});
 bus.on('inv', () => renderShop());
 
 // map (paper map: green forest, grey clearings, icons for what you have seen)

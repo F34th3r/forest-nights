@@ -7,6 +7,7 @@ import { G, bus, isHost, later, diff } from './state.js';
 import { W, inPond } from './world.js';
 import * as phys from './phys.js';
 import { bioPopulation } from './bioplay.js';
+import { bossVis, animBoss, bossAI, bossPopulation, BOSS_H } from './bosses.js';
 import { clamp, damp, angDiff, dist, TAU, lerp } from './util.js';
 
 export const ST = { IDLE: 0, WALK: 1, RUN: 2, ATTACK: 3, STUN: 4, DEAD: 5, FLEE: 6 };
@@ -71,6 +72,7 @@ function humanVis(e) {
   return { root: av.root, av };
 }
 function makeVis(e) {
+  const bv = bossVis(e); if (bv) return bv;
   switch (e.t) {
     case 'wolf': return glbVis('wolf', 1.55, CANIDS);
     case 'alpha': return glbVis('wolf', 2.0, CANIDS, (m) => { m.color.multiplyScalar(0.42); });
@@ -99,7 +101,7 @@ function hpBar(e) {
   bg.scale.set(4.2, 0.55, 1); fg.scale.set(4, 0.38, 1); fg.position.z = 0.01; g.add(bg, fg); g.renderOrder = 15; bg.renderOrder = 15; fg.renderOrder = 16;
   g.visible = false; g.userData.fg = fg; return g;
 }
-const HEIGHT = { wolf: 5, alpha: 6.3, bear: 6.6, stalker: 11, bunny: 3.6, juggernaut: 8, arctic_fox: 3.4, polar_bear: 7.2, jaguar: 5.2, corrupt_wolf: 6, crawler: 3.6 };
+const HEIGHT = { ...BOSS_H, wolf: 5, alpha: 6.3, bear: 6.6, stalker: 11, bunny: 3.6, juggernaut: 8, arctic_fox: 3.4, polar_bear: 7.2, jaguar: 5.2, corrupt_wolf: 6, crawler: 3.6 };
 
 export function spawnVis(e) {
   e.vis = makeVis(e); e.vis.root.position.set(e.x, 0, e.z); e.vis.root.rotation.y = e.ry || 0;
@@ -115,12 +117,15 @@ export function updateEntVisuals(dt, cam) {
     // smooth towards the simulated / networked position
     const k = isHost() ? 1 : Math.min(1, dt * 12);
     e.sx += (e.x - e.sx) * k; e.sz += (e.z - e.sz) * k; e.sry += angDiff(e.sry, e.ry) * Math.min(1, dt * 12);
-    v.root.position.set(e.sx, e.y || 0, e.sz); v.root.rotation.y = e.sry;
+    e.sy = (e.sy ?? e.y ?? 0) + ((e.y || 0) - (e.sy ?? 0)) * k;
+    v.root.position.set(e.sx, e.sy, e.sz); v.root.rotation.y = e.sry;
     const d = Math.hypot(e.sx - cam.x, e.sz - cam.z);
     v.root.visible = d < 330 && Math.hypot(e.sx, e.sz) < W.fogShown + 4;
     if (!v.root.visible) continue;
     const st = e.st;
-    if (v.mixer) {
+    if (st === ST.DEAD && e.y > 0) e.y = Math.max(0, e.y - dt * 25);
+    if (animBoss(e, v, dt, ST)) { /* procedural boss animation */ }
+    else if (v.mixer) {
       if (st === ST.DEAD) play(v, v.acts.die ? 'die' : 'idle', 0.1);
       else if (st === ST.ATTACK) play(v, v.acts.attack ? 'attack' : 'run', 0.08, 1.6);
       else if (st === ST.RUN || st === ST.FLEE) play(v, 'run', 0.15, e.t === 'bear' ? 1.25 : e.t === 'stalker' ? 1.5 : 1.1);
@@ -152,7 +157,7 @@ export function updateEntVisuals(dt, cam) {
     if (st === ST.DEAD) { e.deadT += dt; if (e.deadT > 1.6) v.root.position.y = -(e.deadT - 1.6) * 3; }
     // hit flash
     if (e.flash > 0) { e.flash -= dt; const s = 1 + Math.max(0, e.flash) * 0.9; v.root.scale.set(s, 2 - s, s); } else v.root.scale.setScalar(1);
-    if (e.bar) { const show = e.hp < e.maxHp && st !== ST.DEAD && !ENEMIES[e.t]?.immortal && d < 120; e.bar.visible = show; if (show) { e.bar.quaternion.copy(cam.q).premultiply(v.root.quaternion.clone().invert()); const f = clamp(e.hp / e.maxHp, 0, 1); e.bar.userData.fg.scale.x = 4 * f; e.bar.userData.fg.position.x = -2 * (1 - f); } }
+    if (e.bar) { const show = e.hp < e.maxHp && st !== ST.DEAD && !ENEMIES[e.t]?.immortal && !ENEMIES[e.t]?.boss && d < 120; e.bar.visible = show; if (show) { e.bar.quaternion.copy(cam.q).premultiply(v.root.quaternion.clone().invert()); const f = clamp(e.hp / e.maxHp, 0, 1); e.bar.userData.fg.scale.x = 4 * f; e.bar.userData.fg.position.x = -2 * (1 - f); } }
   }
 }
 
@@ -163,13 +168,13 @@ export function setEntHooks(h) { emit = h.emit; hurtPlayer = h.hurt; dropLoot = 
 export function spawnEnt(t, x, z, extra = {}) {
   const def = ENEMIES[t] || { hp: 100, speed: 12, r: 1.4 };
   const scale = 1 + Math.min(1.2, (G.day - 1) * 0.008);
-  const hp = def.immortal ? def.hp : Math.round(def.hp * (extra.hpMul || 1) * (def.passive ? 1 : diff().hp));
+  const hp = def.immortal ? def.hp : Math.round(def.hp * (extra.hpMul || 1) * (def.passive ? 1 : diff().hp) * (def.boss ? 1 + 0.35 * Math.max(0, G.players.size - 1) : 1));
   const e = { id: G.nextId++, t, x, z, ry: Math.random() * TAU, hp, maxHp: hp, st: ST.IDLE, home: { x, z }, think: Math.random(), atkT: 0, stun: 0, wanderT: 0, tgt: null, stuck: 0, ...extra };
   emit({ e: 'ent', d: packEnt(e) });
   Object.assign(G.ents.get(e.id), e);   // keep host-only fields on the live object
   return G.ents.get(e.id);
 }
-export const packEnt = (e) => ({ id: e.id, t: e.t, x: +e.x.toFixed(1), z: +e.z.toFixed(1), ry: +(e.ry || 0).toFixed(2), hp: e.hp, maxHp: e.maxHp, st: e.st, kid: e.kid, sit: e.sit });
+export const packEnt = (e) => ({ id: e.id, t: e.t, x: +e.x.toFixed(1), z: +e.z.toFixed(1), y: e.y ? +e.y.toFixed(1) : undefined, ry: +(e.ry || 0).toFixed(2), hp: e.hp, maxHp: e.maxHp, st: e.st, kid: e.kid, sit: e.sit, pet: e.pet, dome: e.dome });
 
 function alivePlayers() { const a = []; for (const p of G.players.values()) if (!p.down && !p.gone) a.push(p); return a; }
 function nearestPlayer(e, list, maxD = 1e9, pred) {
@@ -178,18 +183,19 @@ function nearestPlayer(e, list, maxD = 1e9, pred) {
   return b ? { p: b, d: bd } : null;
 }
 const fireLit = () => G.fire.fuel > 0;
-export const safeR = () => (fireLit() ? C.FIRE_SAFE[G.fire.level] : 0);
+export const safeR = () => (fireLit() ? C.FIRE_SAFE[G.fire.level] * (G.flame && G.flame.k === 'amber' ? 1.3 : 1) : 0);
 export function inLight(x, z) {
   if (Math.hypot(x, z) < safeR()) return true;
   for (const b of G.builds.values()) if (b.t === 'torch' && dist(x, z, b.x, b.z) < 26) return true;
   return false;
 }
-function move(e, tx, tz, speed, dt, r) {
+function move(e, tx, tz, speed, dt, r, noCol = false) {
   let dx = tx - e.x, dz = tz - e.z; const d = Math.hypot(dx, dz); if (d < 0.05) return 0;
+  if (e.slowT > 0) speed *= 0.5;
   dx /= d; dz /= d;
   if (e.stuck > 0.5) { const s = e.sideDir || (e.sideDir = Math.random() < 0.5 ? 1 : -1); const ox = dx; dx = dx * 0.25 - dz * s; dz = dz * 0.25 + ox * s; if (e.stuck > 1.5) { e.stuck = 0; e.sideDir = 0; } }
   const step = Math.min(d, speed * dt), px = e.x, pz = e.z, n = Math.max(1, Math.ceil(step / 0.6));
-  for (let i = 0; i < n; i++) { e.x += dx * step / n; e.z += dz * step / n; phys.resolve(e, r, 0, 5); }
+  for (let i = 0; i < n; i++) { e.x += dx * step / n; e.z += dz * step / n; if (!noCol) phys.resolve(e, r, 0, 5); }
   const lim = W.fogR - 4, rr = Math.hypot(e.x, e.z); if (rr > lim) { e.x *= lim / rr; e.z *= lim / rr; }
   const moved = Math.hypot(e.x - px, e.z - pz);
   if (moved < step * 0.35) e.stuck += dt; else if (e.stuck < 0.5) e.stuck = Math.max(0, e.stuck - dt * 2);
@@ -210,8 +216,9 @@ export function hostUpdateEnts(dt) {
     if (e.st === ST.DEAD) { e.deadT2 = (e.deadT2 || 0) + dt; if (e.deadT2 > 3) emit({ e: 'entGone', id: e.id }); continue; }
     const def = ENEMIES[e.t];
     if (e.stun > 0) { e.stun -= dt; e.st = ST.STUN; if (e.kx) { const rr = (def && def.r) || 1.2; for (let i = 0; i < 2; i++) { e.x += e.kx * dt * 0.5; e.z += e.kz * dt * 0.5; phys.resolve(e, rr, 0, 5); } e.kx *= 0.86; e.kz *= 0.86; } if (e.stun > 0) continue; }
-    e.atkT -= dt;
+    e.atkT -= dt; if (e.slowT > 0) e.slowT -= dt;
     if (e.t === 'kid') { kidAI(e, dt); continue; }
+    if (def && def.boss) { bossAI(e, dt, players, def, AIH); continue; }
     if (e.t === 'trader') { e.st = ST.IDLE; const n = nearestPlayer(e, players, 40); if (n) e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 4); continue; }
     if (def && def.passive) {   // calm until someone hits it, then it bolts for a while
       if (e.scared > 0) { e.scared -= dt; const f = e.scaredFrom || e, a = Math.atan2(e.x - f.x, e.z - f.z) + Math.sin(e.id + e.scared * 3) * 0.5; move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, def.flee, dt, def.r); e.st = ST.FLEE; e.home.x = e.x; e.home.z = e.z; }
@@ -257,6 +264,7 @@ export function hostUpdateEnts(dt) {
   }
 }
 function emitState(e, st) { e.st = st; emit({ e: 'entSt', id: e.id, st }); }
+const AIH = { move, emitState, ST, inLight, safeR: () => safeR(), hurt: (...a) => hurtPlayer(...a), emit: (ev) => emit(ev), spawnEnt: (...a) => spawnEnt(...a), resolve: (e, r) => phys.resolve(e, r, 0, 5) };
 
 function kidAI(e, dt) {
   if (e.sit || e.caged) { e.st = ST.IDLE; return; }
@@ -276,7 +284,7 @@ function canSee(e, p) {
   const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
   if (d < STALK.hear) return true;
   const pc = CLASSES.find((c) => c.id === p.cls) || {};
-  const range = (p.lightOn ? STALK.sightLit : STALK.sight) * (pc.stealth && (G.night || pc.id !== 'nightcrawler') ? pc.stealth : 1) * [0.8, 1, 1.15, 1.3][(G.cfg && G.cfg.diff) ?? 1];
+  const range = (G.flame && G.flame.k === 'owl' ? 0.6 : 1) * (p.lightOn ? STALK.sightLit : STALK.sight) * (pc.stealth && (G.night || pc.id !== 'nightcrawler') ? pc.stealth : 1) * [0.8, 1, 1.15, 1.3][(G.cfg && G.cfg.diff) ?? 1];
   if (d > range) return false;
   if ((dx * Math.sin(e.ry) + dz * Math.cos(e.ry)) / (d || 1) < (e.mode === 'search' ? -0.2 : STALK.fov)) return false;
   return phys.lineClear(e.x, 6, e.z, p.x, 3.5, p.z);
@@ -364,11 +372,11 @@ export function damageEnt(e, dmg, by, kx = 0, kz = 0) {
   const def = ENEMIES[e.t]; if (!def || e.st === ST.DEAD) return;
   if (def.immortal) { emit({ e: 'entHit', id: e.id, hp: e.hp, imm: 1 }); return; }
   e.hp -= dmg;
-  if (by) e.tgt = by;
+  if (by && !def.boss) e.tgt = by; else if (by && def.boss && !e.tgt) e.tgt = by;
   if (def.passive) { const pl = by && G.players.get(by); e.scared = 9; e.scaredFrom = pl ? { x: pl.x, z: pl.z } : { x: e.x - kx, z: e.z - kz }; }
   if (e.hp <= 0) {
     e.hp = 0; e.st = ST.DEAD; emit({ e: 'entDie', id: e.id, by });
-    dropLoot(e);
+    dropLoot(e); if (def.boss) bus.emit('bossDown', e);
   } else { e.kx = kx * 18; e.kz = kz * 18; e.stun = Math.max(e.stun, def.hp > 180 ? 0.1 : 0.25); e.windup = 0; e.atkT = Math.max(e.atkT, 0.7); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
 }
 
@@ -405,7 +413,7 @@ export function hostPopulation(dt) {
     for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; spawnEnt(k % 3 === 2 ? 'crossbow_cultist' : 'cultist', s.x + Math.cos(a) * 26, s.z + Math.sin(a) * 26, { fort: 1, leash: 150 }); }
     spawnEnt('juggernaut', s.x + 8, s.z, { fort: 1, leash: 150 }); spawnEnt('juggernaut', s.x - 8, s.z, { fort: 1, leash: 150 });
   }
-  bioPopulation(count, spawnEnt);
+  bioPopulation(count, spawnEnt); bossPopulation(spawnEnt, ST);
   if (s && s.spawned && !G.strongholdClear) { let left = 0; for (const e of G.ents.values()) if (e.fort && e.st !== ST.DEAD) left++; if (!left) bus.emit('fortClear'); }
 }
 export function spawnRaid() {

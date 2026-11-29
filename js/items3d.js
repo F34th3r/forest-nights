@@ -18,6 +18,18 @@ const held = {
   shotgun: () => new Builder().rbox(0.3, 0.6, 1.3, 0, 0.2, -0.8, BLACK, 0.1).rbox(0.32, 0.55, 1.6, 0, 0.35, 0.5, 0x3b4048).cyl(0.14, 0.14, 2.4, 0, 0.5, 2.0, IRON, Math.PI / 2, 0, 0, 6).cyl(0.2, 0.2, 1.0, 0, 0.22, 1.7, 0x596270, Math.PI / 2, 0, 0, 6).box(0.22, 0.6, 0.28, 0, -0.2, 0.05, BLACK, 0.3).box(0.2, 0.14, 0.9, 0, 0.72, 0.4, 0x596270).mesh(),
   crossbow: () => new Builder().rbox(0.26, 0.4, 2.6, 0, 0.3, 0.5, WOOD).box(2.6, 0.14, 0.2, 0, 0.42, 1.6, WOOD_D).box(0.04, 0.04, 1.5, 0.9, 0.42, 0.95, 0xe8e8e8, 0, 0.72).box(0.04, 0.04, 1.5, -0.9, 0.42, 0.95, 0xe8e8e8, 0, -0.72).cyl(0.05, 0.05, 2.0, 0, 0.52, 1.0, 0xdcdcdc, Math.PI / 2, 0, 0, 5).box(0.2, 0.6, 0.24, 0, -0.15, 0, WOOD_D, 0.3).mesh(),
   kunai: () => new Builder().cyl(0.09, 0.09, 0.9, 0, 0.2, 0, BLACK, 0, 0, 0, 6).torus(0.2, 0.06, 0, -0.4, 0, IRON, 0, Math.PI / 2, 0).cone(0.28, 1.3, 0, 1.3, 0, 0xd0d6dd, 0, 0, 0, 4).mesh(),
+  old_rod: () => new Builder().cyl(0.09, 0.14, 6.4, 0, 2.6, 0.4, 0x9c6a3a, 0.18, 0, 0, 6).cyl(0.2, 0.2, 0.9, 0, 0.1, 0, 0x5a3520, 0, 0, 0, 8).cyl(0.32, 0.32, 0.3, 0.3, 0.7, 0.1, 0x8d939b, 0, 0, Math.PI / 2, 10).mesh(),
+  good_rod: () => new Builder().cyl(0.08, 0.13, 7, 0, 2.9, 0.45, 0x2b3038, 0.18, 0, 0, 6).cyl(0.2, 0.2, 1.1, 0, 0.1, 0, 0xd9402e, 0, 0, 0, 8).cyl(0.36, 0.36, 0.34, 0.3, 0.8, 0.1, 0xf2b632, 0, 0, Math.PI / 2, 10).torus(0.12, 0.04, 0, 4.8, 0.95, 0xcfd6dd, 0, 0, 0).mesh(),
+  iron_sword: () => new Builder().cyl(0.15, 0.15, 1.1, 0, 0.15, 0, 0x5a3520, 0, 0, 0, 6).box(1.3, 0.22, 0.4, 0, 0.8, 0, 0x8d939b).box(0.12, 3.9, 0.42, 0, 2.85, 0, 0xd8dee6).cone(0.21, 0.5, 0, 5.05, 0, 0xd8dee6, 0, 0, 0, 4).mesh(),
+  war_hammer: () => new Builder().cyl(0.17, 0.2, 4.2, 0, 1.6, 0, 0x6b4630, 0, 0, 0, 7).rbox(1.0, 1.1, 2.6, 0, 3.8, 0.2, 0x5b6068, 0, 0, 0, 0.12).rbox(1.1, 1.2, 0.5, 0, 3.8, 1.5, 0x8d939b).box(0.6, 0.6, 0.6, 0, 3.8, -1.3, 0x8d939b).mesh(),
+  frost_blade: () => new Builder().cyl(0.15, 0.15, 1.1, 0, 0.15, 0, 0x2b3038, 0, 0, 0, 6).box(1.4, 0.24, 0.4, 0, 0.8, 0, 0x6fb4dc).box(0.14, 4.0, 0.5, 0, 2.9, 0, 0xa8dcf4).cone(0.25, 0.6, 0, 5.2, 0, 0xd6f2ff, 0, 0, 0, 4).cone(0.2, 1.2, 0, 2.5, 0.3, 0xd6f2ff, 0.4, 0, 0, 4).mesh(),
+  amber_bow: () => { const b = new Builder().cyl(0.12, 0.12, 0.9, 0, 0.4, 0, 0x5a3520, 0, 0, 0, 6); for (let i = -3; i <= 3; i++) { if (!i) continue; b.box(0.16, 0.7, 0.2, 0, 0.4 + i * 0.62, Math.abs(i) * Math.abs(i) * 0.07 - 0.1, 0x9c6a3a, -i * 0.12); } b.box(0.03, 4.2, 0.03, 0, 0.4, 0.75, 0xeeeeee).ico(0.22, 0, 0.4, -0.15, 0xffa62e); return b.mesh(); },
+  fairy_wand: () => new Builder().cyl(0.08, 0.11, 3.2, 0, 1.2, 0, 0xf4ecd8, 0, 0, 0, 6).ico(0.42, 0, 3.05, 0, 0xff7ad9, 1, 1, 1, 0).torus(0.36, 0.06, 0, 3.05, 0, 0xfff2a0, Math.PI / 2, 0, 0).mesh(),
+  meteor_axe: () => new Builder().rbox(0.34, 3.6, 0.34, 0, 1.2, 0, 0x2b2626).box(0.3, 1.0, 0.5, 0, 2.6, 0.05, 0x3a3232).box(0.26, 1.5, 0.95, 0, 2.6, 0.68, 0x4a4040).box(0.14, 1.7, 0.3, 0, 2.6, 1.2, 0xff8a2e).box(0.27, 0.12, 0.7, 0, 2.95, 0.6, 0xffa03e).mesh(),
+  void_blade: () => new Builder().cyl(0.15, 0.15, 1.1, 0, 0.15, 0, 0x231828, 0, 0, 0, 6).box(1.5, 0.26, 0.42, 0, 0.8, 0, 0x55306a).box(0.14, 4.3, 0.5, 0, 3.0, 0.05, 0x3a2148, 0, 0, 0.04).box(0.15, 4.0, 0.12, 0, 3.0, -0.22, 0xc04aff).cone(0.25, 0.7, 0, 5.4, 0, 0x55306a, 0, 0, 0, 4).mesh(),
+  void_axe: () => new Builder().rbox(0.34, 3.6, 0.34, 0, 1.2, 0, 0x231828).box(0.3, 1.0, 0.5, 0, 2.6, 0.05, 0x3a2148).box(0.26, 1.6, 1.0, 0, 2.6, 0.7, 0x55306a).box(0.14, 1.8, 0.3, 0, 2.6, 1.25, 0xc04aff).mesh(),
+  frost_armor: () => armor(0xa8dcf4, 0x6fb4dc),
+  void_armor: () => armor(0x3a2148, 0x231828),
   old_sack: () => sack(0xc9a36b, 0x8a6a3c, 1),
   good_sack: () => sack(0x6aa84f, 0x3f6f2c, 1.15),
   giant_sack: () => sack(0x8e5cd9, 0x5a3496, 1.35),
@@ -33,6 +45,7 @@ const held = {
   stew: () => bowl(0xb4532a, [0xe58a2e, 0xd9402e, 0x7fae3c]),
   hearty_stew: () => bowl(0x8b3a1f, [0xf2c14e, 0xd9402e, 0x9a5a34, 0x7fae3c]),
 };
+function fish(c, belly, s = 1, eel = 0) { const L = eel ? 2.2 : 1.4; return new Builder().sph(0.5 * s, 0, 0.45 * s, 0, c, 0.8, 0.8, L, 10).sph(0.35 * s, 0, 0.35 * s, 0.1, belly, 0.7, 0.6, L * 0.9, 8).cone(0.45 * s, 0.6 * s, 0, 0.45 * s, -0.95 * s * L / 1.4 - 0.2, c, -Math.PI / 2, 0, 0, 4).box(0.1, 0.1, 0.06, 0.2 * s, 0.6 * s, 0.6 * s * L / 1.4, 0x111111).box(0.1, 0.1, 0.06, -0.2 * s, 0.6 * s, 0.6 * s * L / 1.4, 0x111111).box(0.06, 0.4 * s, 0.4 * s, 0, 0.85 * s, 0, c).mesh(); }
 function sack(c, d, s) { return new Builder().sph(0.9 * s, 0, 0.35, 0.35, c, 1, 1.1, 0.85, 8).cyl(0.3 * s, 0.42 * s, 0.4, 0, 1.3 * s, 0.35, c, 0, 0, 0, 7).torus(0.34 * s, 0.08, 0, 1.18 * s, 0.35, d, Math.PI / 2, 0, 0).box(0.5 * s, 0.4 * s, 0.06, 0.1, 0.3, 1.08 * s * 0.85, d, 0, 0, 0.2).mesh(true); }
 function armor(c, d) { return new Builder().rbox(1.9, 1.5, 0.4, 0, 0.7, 0.4, c, 0, 0, 0, 0.15).rbox(1.5, 0.8, 0.42, 0, -0.3, 0.4, d, 0, 0, 0, 0.12).rbox(0.6, 0.5, 0.5, 1.15, 1.25, 0.4, d).rbox(0.6, 0.5, 0.5, -1.15, 1.25, 0.4, d).mesh(); }
 function bowl(liquid, bits) {
@@ -103,6 +116,14 @@ const world = {
   alpha_pelt: () => pelt(0x3a3d45, 0x25272d, 1.15),
   bear_pelt: () => pelt(0x6b4226, 0x4f2f1a, 1.35),
   frost_crystal: () => crystal(0xa8dcf4, 0x6fb4dc, 0.9),
+  perch: () => fish(0x7fae3c, 0xd9c24a, 0.8), trout: () => fish(0x8a9aa8, 0xe08a9a, 1), salmon: () => fish(0xd9806a, 0xf0c0a8, 1.15), eel: () => fish(0x3a4a2a, 0x5a6a3a, 1.2, 1), frost_fish: () => fish(0xa8dcf4, 0xe6f6ff, 1), golden_fish: () => fish(0xf2c94c, 0xfff2a0, 1),
+  cooked_perch: () => fish(0x9a5a2a, 0xc98a4a, 0.8), cooked_trout: () => fish(0x8a4a26, 0xc98a4a, 1), cooked_salmon: () => fish(0xb0603a, 0xd99a6a, 1.15), cooked_eel: () => fish(0x5a3a1e, 0x8a5a2a, 1.2, 1), cooked_frost_fish: () => fish(0x8a6a5a, 0xc9a48a, 1),
+  old_boot: () => new Builder().rbox(0.9, 1.6, 1.0, 0, 0.8, -0.3, 0x5a3520, 0, 0, 0, 0.2).rbox(0.95, 0.7, 2.0, 0, 0.35, 0.3, 0x4a2a18, 0, 0, 0, 0.25).box(1.0, 0.2, 2.1, 0, 0.1, 0.3, 0x2b2b2b).mesh(),
+  anvil_front: () => new Builder().box(1.6, 1.0, 1.4, 0, 1.4, 0, 0x4a5058).cone(0.7, 1.8, 0, 1.4, 1.5, 0x5b6068, Math.PI / 2, 0, 0, 6).box(1.2, 0.9, 1.2, 0, 0.45, 0, 0x3b3f47).mesh(),
+  anvil_back: () => new Builder().box(1.8, 1.0, 1.6, 0, 1.4, 0, 0x4a5058).box(1.0, 0.6, 1.2, 0, 1.4, -1.2, 0x5b6068).box(1.2, 0.9, 1.2, 0, 0.45, 0, 0x3b3f47).mesh(),
+  anvil_base: () => new Builder().cyl(1.4, 1.8, 0.6, 0, 0.3, 0, 0x3b3f47, 0, 0, 0, 8).cyl(0.7, 1.0, 1.2, 0, 1.1, 0, 0x4a5058, 0, 0, 0, 8).mesh(),
+  owl_feather: () => new Builder().box(0.08, 2.6, 0.06, 0, 1.3, 0, 0xe8e2d8, 0, 0, 0.15).box(0.9, 2.0, 0.05, 0.15, 1.5, 0, 0xb8a28a, 0, 0, 0.15).box(0.6, 1.2, 0.06, 0.12, 1.6, 0, 0x8a6a4a, 0, 0, 0.15).mesh(),
+  ammo_arrow: () => { const b = new Builder(); for (let i = 0; i < 5; i++) b.cyl(0.05, 0.05, 2.6, -0.4 + i * 0.2, 0.2, 0, 0x9c6a3a, Math.PI / 2, 0, 0, 5).cone(0.1, 0.3, -0.4 + i * 0.2, 0.2, 1.4, 0xcfd6dd, Math.PI / 2, 0, 0, 4).box(0.02, 0.2, 0.4, -0.4 + i * 0.2, 0.3, -1.1, 0xd9402e); return b.mesh(); },
   amber: () => new Builder().ico(0.6, 0, 0.5, 0, 0xffa62e, 1, 1.25, 0.9, 0).ico(0.38, 0.5, 0.35, 0.2, 0xffc04a, 1, 1.1, 1, 0).mesh(true),
   iron_ore: () => new Builder().ico(0.75, 0, 0.6, 0, 0x6f6a74, 1.2, 0.85, 1, 0, 0.5).box(0.3, 0.2, 0.25, 0.35, 1.05, 0.3, 0xd98a4a, 0.4, 0.3).box(0.25, 0.2, 0.25, -0.4, 0.8, 0.45, 0xe0a060, 0.2, 0.8).box(0.25, 0.2, 0.2, 0.1, 0.9, -0.5, 0xcfd6dd, 0.5).mesh(true),
   void_shard: () => crystal(0xc04aff, 0x6a2ab0, 0.85),

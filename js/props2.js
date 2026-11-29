@@ -171,3 +171,20 @@ export function makeNode(k) {
   g.userData.setMined = (v) => { c.visible = !v; a.scale.setScalar(v ? 0.7 : 1); };
   return g;
 }
+
+// ---------------------------------------------------------------- the camp anvil (built from three parts found in the world)
+export function makeAnvilStation(partModel) {
+  const g = new THREE.Group(), b = new Builder();
+  b.cyl(4.2, 4.6, 0.5, 0, 0.25, 0, 0x8f8c97, 0, 0, 0, 10).cyl(1.9, 2.3, 2.2, 0, 1.3, 0, 0x7a4f2b, 0, 0, 0, 10).cyl(1.95, 1.95, 0.1, 0, 2.42, 0, 0xc98a58, 0, 0, 0, 10);
+  b.box(0.3, 2.8, 0.3, 3.3, 1.6, -1.5, WOOD_D, 0, 0, 0.2).box(1.3, 0.7, 0.7, 3.6, 3.0, -1.5, 0x5b6068, 0, 0, 0.2);                   // leaning hammer
+  b.rbox(2.4, 1.4, 1.6, -3.4, 0.9, 1.2, 0x5a3520).cyl(0.8, 0.8, 0.3, -3.4, 1.7, 1.2, 0xff6a1e, 0, 0, 0, 8);                          // little forge bucket of coals
+  g.add(b.mesh());
+  const ghost = new Builder().box(4.4, 1.2, 1.8, 0, 3.2, 0, 0xffffff).mesh(false, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, depthWrite: false }));
+  g.add(ghost);
+  const parts = {};
+  for (const [k, x, z] of [['base', 0, 0], ['back', -1.2, 0], ['front', 1.3, 0]]) { const m = partModel('anvil_' + k); m.scale.setScalar(1.35); m.position.set(x, 2.45, z); m.rotation.y = Math.PI / 2; g.add(m); parts[k] = m; }
+  parts.base.position.y = 2.45; parts.back.position.y = 2.45 + 0.6; parts.front.position.y = 2.45 + 0.6;
+  const s = sign('ANVIL', 3.4, 1.0); s.position.set(0, 5.6, 0); g.add(s);
+  g.userData.setParts = (a) => { let n = 0; for (const k in parts) { parts[k].visible = !!a[k]; if (a[k]) n++; } ghost.visible = n < 3; };
+  return g;
+}

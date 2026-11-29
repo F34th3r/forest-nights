@@ -13,7 +13,8 @@ export const U = {
   uBioR: { value: new THREE.Vector3(230, 230, 400) },
   uFairy: { value: new THREE.Vector3(0, 0, 0) },   // grove x, z, radius
   uCold: { value: 0 },
-  uBlood: { value: 0 },                              // frost on the screen edge (not used by the ground)
+  uBlood: { value: 0 },
+  uFlameTint: { value: new THREE.Color(1, 1, 1) }, uFlameK: { value: 0 },                              // frost on the screen edge (not used by the ground)
 };
 
 const NOISE = /* glsl */`
@@ -124,9 +125,9 @@ void main(){
 // ---------------------------------------------------------------- flames (camera-facing noise flames)
 const flameMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
-  uniforms: { uTime: U.uTime, uSeed: { value: 0 }, uPow: { value: 1 } },
+  uniforms: { uTime: U.uTime, uSeed: { value: 0 }, uPow: { value: 1 }, uFlameTint: U.uFlameTint, uFlameK: U.uFlameK },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `varying vec2 vUv; uniform float uTime, uSeed, uPow;
+  fragmentShader: `varying vec2 vUv; uniform float uTime, uSeed, uPow, uFlameK; uniform vec3 uFlameTint;
 ${NOISE}
 void main(){
   vec2 uv = vUv; float y = uv.y;
@@ -140,11 +141,12 @@ void main(){
   vec3 col = mix(vec3(0.85, 0.12, 0.02), vec3(1.0, 0.48, 0.05), smoothstep(0.08, 0.38, f));
   col = mix(col, vec3(1.0, 0.86, 0.35), smoothstep(0.42, 0.75, f));
   col = mix(col, vec3(1.0, 0.98, 0.85), smoothstep(0.8, 1.0, f));
+  col = mix(col, mix(uFlameTint * 0.9, vec3(1.0), smoothstep(0.88, 1.0, f)), uFlameK);
   gl_FragColor = vec4(col * f * 1.6, f);
 }` });
 export function makeFlame(seed, w, h) {
   const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0);
-  const m = flameMat.clone(); m.uniforms.uTime = U.uTime; m.uniforms.uSeed = { value: seed }; m.uniforms.uPow = { value: 1 };
+  const m = flameMat.clone(); m.uniforms.uTime = U.uTime; m.uniforms.uFlameTint = U.uFlameTint; m.uniforms.uFlameK = U.uFlameK; m.uniforms.uSeed = { value: seed }; m.uniforms.uPow = { value: 1 };
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 8;
   return mesh;
 }

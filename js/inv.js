@@ -12,6 +12,7 @@ import { makeBuild, BUILD_BOX } from './props.js';
 import { dist, clamp, angDiff, TAU } from './util.js';
 import { sfx } from './audio.js';
 import { bioTargets, nodeInFront, updateBioClient } from './bioplay.js';
+import { startFishing, updateFishing, extraTargets, stopFishing, offerAct } from './extra.js';
 
 let scene;
 export const cls = () => CLASSES.find((c) => c.id === Me.cls) || CLASSES[0];
@@ -28,6 +29,7 @@ export function initInv(sc) {
   bus.on('grant', (id) => { Me.placing = { id, ry: P.yaw }; changed(); });
   bus.on('hurtMe', (ev) => {
     if (Me.down || Me.invuln > 0) return;
+    if (ev.poison) Me.poisonT = Math.max(Me.poisonT || 0, ev.poison); if (ev.chill) Me.warm = Math.max(0, (Me.warm ?? 100) - ev.chill);
     let dr = 0; for (const h of [...Me.hotbar, ...Me.bag]) if (ITEMS[h].kind === 'armor') dr = Math.max(dr, ITEMS[h].dr);
     const dmg = ev.dmg * (1 - dr); Me.hp -= dmg; Me.dmgFlash = 1; Me.lastHurt = 0; P.shake = Math.min(1.4, 0.5 + dmg / 40);
     if (ev.sx != null) { const dx = P.pos.x - ev.sx, dz = P.pos.z - ev.sz, d = Math.hypot(dx, dz) || 1; P.vel.x += dx / d * 26; P.vel.z += dz / d * 26; if (P.onGround) P.vel.y = 14; }
@@ -158,6 +160,7 @@ export function scanTargets() {
     const nFuel = sackCount((t) => ITEMS[t].fuel), nRaw = sackCount((t) => ITEMS[t].cook), acts = [];
     if (nFuel) acts.push({ label: `Add fuel (${nFuel})`, fn: () => { const t = removeFromSack((x) => ITEMS[x].fuel); if (t) { act({ a: 'fuel', t }); bus.emit('mySwing', 'use', 0.35); } }, repeat: 1 });
     if (nRaw) acts.push({ label: `Cook (${nRaw})`, fn: () => { const t = removeFromSack((x) => ITEMS[x].cook); if (t) act({ a: 'cook', t }); } });
+    const oa = offerAct(sackCount, removeFromSack, act); if (oa) acts.push(oa);
     push('fire', 0, 3, 0, 'Campfire', acts, 17);
   }
   // grinder
@@ -182,7 +185,7 @@ export function scanTargets() {
   }
   W.shops.forEach((s, i) => { const q = { x: s.x + Math.sin(s.ry) * 6, z: s.z + Math.cos(s.ry) * 6 }; push('shop' + i, q.x, 4, q.z, SHOPS[s.kind].name, [{ label: 'Shop', fn: () => bus.emit('openShop', i) }], 12); });
   if (G.traderDay && W.trader) push('trader', W.trader.x, 4, W.trader.z, 'Pelt Trader', [{ label: 'Trade', fn: () => bus.emit('openTrade') }], 15);
-  bioTargets(push, sackCount, removeFromSack, act);
+  bioTargets(push, sackCount, removeFromSack, act); extraTargets(push, sackCount, removeFromSack, act);
   // builds
   for (const b of G.builds.values()) {
     if (b.t === 'crockpot') { const n = sackCount((t) => ITEMS[t].food && !ITEMS[t].hot); const acts = []; if (G.pot.length < 3 && n) acts.push({ label: `Add food (${G.pot.length}/3)`, fn: () => { const t = removeFromSack((x) => ITEMS[x].food && !ITEMS[x].hot); if (t) act({ a: 'pot', t }); } }); push('pot', b.x, 4, b.z, G.pot.length >= 3 ? 'Crock Pot (cooking...)' : 'Crock Pot', acts, 11); }
@@ -228,7 +231,7 @@ function meleeTargets(range, arc, max) {
   for (const e of G.ents.values()) {
     if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader') continue;
     const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz), r = (ENEMIES[e.t]?.r || 1.4);
-    if (d - r > range) continue;
+    if (d - r > range || (e.y || 0) > 7) continue;
     res.push({ e, d, dx, dz });
   }
   res.sort((a, b) => a.d - b.d); return res.slice(0, max);
@@ -258,7 +261,7 @@ function rayHitEnt(o, dx, dy, dz, range) {
   if (dy < 0) bt = Math.min(bt, -o.y / dy);
   for (const e of G.ents.values()) {
     if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader') continue;
-    const r = (ENEMIES[e.t]?.r || 1.4) * 1.25 + 0.5, h = e.t === 'stalker' ? 5 : e.t === 'bear' ? 3 : 2.4;
+    const r = (ENEMIES[e.t]?.r || 1.4) * 1.25 + 0.5, h = (e.y || 0) + (ENEMIES[e.t]?.boss ? 6 : e.t === 'stalker' ? 5 : e.t === 'bear' ? 3 : 2.4);
     const ex = e.x - o.x, ey = h - o.y, ez = e.z - o.z, t = ex * dx + ey * dy + ez * dz; if (t < 0 || t > bt) continue;
     const px = o.x + dx * t - e.x, py = (o.y + dy * t - h) * 0.55, pz = o.z + dz * t - e.z;
     if (px * px + py * py + pz * pz < r * r) { bt = t; hit = e; }
@@ -272,11 +275,11 @@ function fire(d, id) {
     let dx = a.dx, dy = a.dy, dz = a.dz;
     if (d.spread) { dx += (Math.random() - 0.5) * d.spread * 2; dy += (Math.random() - 0.5) * d.spread; dz += (Math.random() - 0.5) * d.spread * 2; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; }
     const r = rayHitEnt(a.o, dx, dy, dz, d.range);
-    if (r.hit) hits.set(r.hit, (hits.get(r.hit) || 0) + d.dmg * (cls().ranged || 1));
+    if (r.hit) hits.set(r.hit, (hits.get(r.hit) || 0) + d.dmg * (cls().ranged || 1) * (ENEMIES[r.hit.t]?.boss ? cls().bossK || 1 : 1));
     lines.push([+(a.o.x + dx * r.t).toFixed(1), +(a.o.y + dy * r.t).toFixed(1), +(a.o.z + dz * r.t).toFixed(1)]);
   }
   for (const [e, dmg] of hits) act({ a: 'hit', id: e.id, dmg, kx: a.dx, kz: a.dz });
-  const f = { k: d.kind === 'throw' ? 'kunai' : d.bolt ? 'bolt' : 'shot', g: id, x: +(a.o.x + a.dx * 2.5).toFixed(1), y: +a.o.y.toFixed(1), z: +(a.o.z + a.dz * 2.5).toFixed(1), lines };
+  const f = { k: d.magic ? 'magic' : d.kind === 'throw' ? 'kunai' : d.bolt ? 'bolt' : 'shot', g: id, x: +(a.o.x + a.dx * 2.5).toFixed(1), y: +a.o.y.toFixed(1), z: +(a.o.z + a.dz * 2.5).toFixed(1), lines };
   act({ a: 'fx', f });
   P.shake = Math.max(P.shake, d.kind === 'throw' ? 0 : pellets > 1 ? 0.9 : 0.5);
 }
@@ -304,7 +307,7 @@ export function usePrimary(pressed) {
       bus.emit('mySwing', kind, dur); if (!d.auto) sfx('swing', 0.5, d.cd > 0.8 ? 0.7 : 1); else sfx('grind', 0.25, 2.2);
       later(d.auto ? 0 : dur * 0.42, () => {
         if (Me.down) return;
-        if (mt.length) { const c = cls(), md = Math.round(d.dmg * (c.melee || 1) * (c.rage && Me.hp < maxHp() * 0.4 ? c.rage : 1)); for (const m of mt) { if (m.e.st === ST.DEAD) continue; if (c.lifesteal && !ENEMIES[m.e.t]?.immortal) Me.hp = Math.min(maxHp(), Me.hp + md * c.lifesteal); act({ a: 'hit', id: m.e.id, dmg: md, kx: m.dx / (m.d || 1), kz: m.dz / (m.d || 1) }); } P.shake = Math.max(P.shake, 0.35); }
+        if (mt.length) { const c = cls(), md = Math.round(d.dmg * (c.melee || 1) * (c.rage && Me.hp < maxHp() * 0.4 ? c.rage : 1)); for (const m of mt) { if (m.e.st === ST.DEAD) continue; const bk = ENEMIES[m.e.t]?.boss ? c.bossK || 1 : 1; if (c.lifesteal && !ENEMIES[m.e.t]?.immortal) Me.hp = Math.min(maxHp(), Me.hp + md * c.lifesteal); act({ a: 'hit', id: m.e.id, dmg: Math.round(md * bk), kx: m.dx / (m.d || 1), kz: m.dz / (m.d || 1), fx: d.frost ? 'frost' : undefined, stun: d.stun }); } if (d.cursed) Me.hp = Math.max(1, Me.hp - d.cursed); P.shake = Math.max(P.shake, d.stun ? 0.7 : 0.35); }
         else if (node) act({ a: 'mine', id: node.id });
         else if (tree && tree.alive) { act({ a: 'chop', i: tree.i, dmg: d.tree }); Me.stats.chopped++; }
         else if (ptree) act({ a: 'chop', b: ptree.id, dmg: d.tree });
@@ -324,6 +327,7 @@ export function usePrimary(pressed) {
     case 'heal': if (!pressed) return; if (Me.hp >= maxHp()) { toast('You are at full health'); Me.useCd = 0.4; return; } Me.healT = d.use * (cls().heal || 1); Me.healId = id; bus.emit('mySwing', 'use', Me.healT); break;
     case 'food': if (!pressed) return; Me.useCd = 0.5; takeOne(id); eat(id); changed(); break;
     case 'sack': if (pressed && input.touch) { /* nothing: tapping items stores them */ } break;
+    case 'rod': if (!pressed) return; Me.useCd = 0.3; if (Me.fish) { if (Me.fish.phase === 'wait') stopFishing(); return; } startFishing(P, d, cls()); break;
     case 'armor': if (pressed) { toast(`${d.name} is worn while it sits in your hotbar.`); Me.useCd = 0.6; } break;
   }
 }
@@ -339,6 +343,8 @@ let ghost = null, ghostId = null, stepT = 0, heartT = 0;
 export function updateInv(dt) {
   Me.useCd = Math.max(0, Me.useCd - dt); Me.invuln = Math.max(0, Me.invuln - dt); Me.dmgFlash = Math.max(0, Me.dmgFlash - dt * 1.6); Me.lastHurt = (Me.lastHurt || 0) + dt;
   if (lockT > 0) { lockT -= dt; if (lockT <= 0) P.lookYawLock = null; }
+  if (Me.fish) updateFishing(dt, P, held(), !!(input.primaryHeld || input.touchUse || window.__fishHold));
+  if (Me.poisonT > 0 && !Me.down) { Me.poisonT -= dt; Me.hp -= 3 * dt; Me.dmgFlash = Math.max(Me.dmgFlash, 0.2); if (Me.hp <= 0) { Me.hp = 0; Me.down = true; sfx('downed'); bus.emit('down'); } }
   const d = heldDef();
   // reload / heal timers
   if (Me.reloadT > 0) { if (held() !== Me.reloadId) Me.reloadT = 0; else { Me.reloadT -= dt; if (Me.reloadT <= 0) { const g = ITEMS[Me.reloadId], need = g.mag - (Me.mag[Me.reloadId] || 0), n = Math.min(need, Me.ammo[g.ammo] || 0); Me.mag[Me.reloadId] = (Me.mag[Me.reloadId] || 0) + n; Me.ammo[g.ammo] -= n; sfx('click'); changed(); } } }
@@ -347,9 +353,9 @@ export function updateInv(dt) {
   if (Me.lightOn && d && d.kind === 'light') { Me.battery -= dt / d.battery; if (Me.battery <= 0) { Me.battery = 0; Me.lightOn = false; sfx('flash'); toast('Flashlight battery died', 'bad'); changed(); } }
   else Me.battery = Math.min(1, Me.battery + dt / 70);
   if (!Me.down && G.started) {
-    Me.hunger = Math.max(0, Me.hunger - C.HUNGER_DRAIN * (cls().hunger || 1) * (P.sprinting ? 1.35 : 1) * diff().hunger * HUNGERK[G.cfg.hunger ?? 2] * dt);
+    Me.hunger = Math.max(0, Me.hunger - C.HUNGER_DRAIN * (cls().hunger || 1) * ([...Me.hotbar, ...Me.bag].some((h) => ITEMS[h]?.hungry) ? 1.3 : 1) * (P.sprinting ? 1.35 : 1) * diff().hunger * HUNGERK[G.cfg.hunger ?? 2] * dt);
     if (Me.hunger <= 0) { Me.hp -= C.STARVE_DPS * dt; Me.dmgFlash = Math.max(Me.dmgFlash, 0.35); if (Me.hp <= 0) { Me.hp = 0; Me.down = true; sfx('downed'); bus.emit('down'); toast('You starved.', 'bad'); } }
-    else if (Me.lastHurt > 4 && Me.hp < maxHp() && Me.hunger > C.HUNGER * 0.2) Me.hp = Math.min(maxHp(), Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? 2 : 1) * dt);
+    else if (Me.lastHurt > 4 && Me.hp < maxHp() && Me.hunger > C.HUNGER * 0.2) Me.hp = Math.min(maxHp(), Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? (G.flame && G.flame.k === 'fairy' ? 6 : 2) : 1) * dt);
     const bc = updateBioClient(dt, P.pos.x, P.pos.z, inLight, (dmg) => { Me.hp -= dmg; Me.dmgFlash = Math.max(Me.dmgFlash, 0.3); if (Me.hp <= 0) { Me.hp = 0; Me.down = true; sfx('downed'); bus.emit('down'); toast('You froze.', 'bad'); } });
     Me.bio = bc.bio; Me.cold = bc.cold;
     P.speedMul = (Me.warm <= 0 ? 0.85 : 1) * (Me.hunger <= 0 ? 0.75 : 1) * (cls().speed || 1) * (G.night && cls().nightSpeed ? cls().nightSpeed : 1);
