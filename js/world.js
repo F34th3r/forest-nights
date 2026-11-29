@@ -6,6 +6,8 @@ import { C, KIDS, TREEK } from './config.js';
 import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
 import * as P from './props.js';
+import { biomeTreeGeos } from './props2.js';
+import { initBio, genBiomes, treesForBiomes, buildBiomes, bindWorld, bioAt, CANOPY } from './biomes.js';
 
 export const W = {
   seed: 1, trees: [], chunks: new Map(), clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], shops: [],
@@ -107,6 +109,8 @@ export function generate(seed, cfg = {}) {
     const big = rng() < 0.08 && r > 120;
     W.trees.push({ i: W.trees.length, x, z, r, type: big ? 2 : (rng() < 0.55 ? 0 : 1), s: big ? 1.55 + rng() * 0.25 : 0.82 + rng() * 0.36, ry: rng() * TAU, alive: true, hp: big ? 195 : 65, big });
   }
+  // biomes, caverns, sawmill (own random stream: the layout above stays the same as in older versions)
+  initBio(seed, cfg); genBiomes(W, place, chest, seed); treesForBiomes(W); bindWorld(W);
   // decoration seeds (rocks / bushes / grass) are derived per chunk on demand from the same seed
   return W;
 }
@@ -115,7 +119,7 @@ export function generate(seed, cfg = {}) {
 export function buildWorld(scene) {
   W.scene = scene; W.built = false;
   phys.clearPhys();
-  geos = geos || P.treeGeos();
+  if (!geos) { const g0 = P.treeGeos(); geos = { ...g0, canS: g0.canSnow, ...biomeTreeGeos() }; }
   treeMat = treeMat || vcMat;
   // ground
   const gs = (C.MAP_R + 700) * 2, gt = tex.grass.clone(); gt.needsUpdate = true; gt.repeat.set(gs / 34, gs / 34);
@@ -136,7 +140,7 @@ export function buildWorld(scene) {
   for (const t of W.trees) {
     const c = chunkAt(t.x, t.z);
     t.chunk = c; c.trees.push(t);
-    t.col = phys.addCircle(t.x, t.z, 1.25 * t.s, 40, { tag: 'tree' });
+    if (!t.gone) t.col = phys.addCircle(t.x, t.z, 1.25 * t.s, 40, { tag: 'tree' });
   }
   for (const c of W.chunks.values()) buildChunk(c);
   W.built = true;
@@ -190,6 +194,7 @@ export function buildWorld(scene) {
     const al = P.makeAltar(); al.position.set(s.x, 0, s.z); scene.add(al);
     for (const [lx, lz] of [[-30, -30], [30, -30], [-30, 28], [30, 28]]) { const p = loc(s, lx, lz), t = P.makeCultTent(); t.position.set(p.x, 0, p.z); t.rotation.y = s.ry; scene.add(t); }
   }
+  buildBiomes(scene, addStatic, loc);
   if (W.trader) { const m = P.makeTraderStall(); m.position.set(W.trader.x, 0, W.trader.z); m.rotation.y = W.trader.ry; scene.add(m); W.trader.mesh = m; m.visible = false; }
   setFog(W.fogR, true);
 }
@@ -201,25 +206,26 @@ function buildChunk(c) {
     list.forEach((t, i) => { fn(t, i, m); });
     m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); c.group.add(m); return m;
   };
-  const set = (m, i, t, sy = 1, hide = false) => { dummy.position.set(t.x, 0, t.z); dummy.rotation.set(0, t.ry, 0); const s = hide ? 0.0001 : t.s; dummy.scale.set(s, s * sy, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
-  c.trunk = mk(geos.trunk, c.trees, (t, i, m) => { t.ti = i; set(m, i, t); });
-  const A = c.trees.filter((t) => t.type !== 1), B = c.trees.filter((t) => t.type === 1);
-  c.canA = mk(geos.canA, A, (t, i, m) => { t.ci = i; t.cm = 'canA'; set(m, i, t); }, leafMat);
-  c.canB = mk(geos.canB, B, (t, i, m) => { t.ci = i; t.cm = 'canB'; set(m, i, t); }, leafMat);
+  const set = (m, i, t, sy = 1, hide = false) => { dummy.position.set(t.x, 0, t.z); dummy.rotation.set(0, t.ry, 0); const s = hide ? 0.0001 : t.s; dummy.scale.set(s, s * sy * (t.type === 4 ? 1.25 : 1), s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
+  c.trunk = mk(geos.trunk, c.trees, (t, i, m) => { t.ti = i; set(m, i, t, 1, t.gone); });
+  const groups = {}; for (const t of c.trees) (groups[CANOPY[t.type] || 'canA'] ||= []).push(t);
+  for (const k in groups) c[k] = mk(geos[k], groups[k], (t, i, m) => { t.ci = i; t.cm = k; set(m, i, t, 1, t.gone); }, leafMat);
   c.set = set;
   // decorations: rocks, bushes, grass tufts
   const rng = mulberry32((W.seed * 31 + c.cx * 7 + c.cz * 13) | 0);
-  const deco = (geo, n, smin, smax, col) => {
+  const deco = (geo, n, smin, smax, col, skip) => {
     const pts = [];
-    for (let i = 0; i < n; i++) { const x = c.cx + (rng() - 0.5) * CH, z = c.cz + (rng() - 0.5) * CH, r = Math.hypot(x, z); if (r > C.MAP_R - 4 || r < 14) continue; if (col && tooClose(x, z, 3)) continue; pts.push({ x, z, r, s: smin + rng() * (smax - smin), ry: rng() * TAU }); }
+    for (let i = 0; i < n; i++) { const x = c.cx + (rng() - 0.5) * CH, z = c.cz + (rng() - 0.5) * CH, r = Math.hypot(x, z); if (r > C.MAP_R - 4 || r < 14) continue; if (col && tooClose(x, z, 3)) continue; if (skip && skip(x, z)) continue; pts.push({ x, z, r, s: smin + rng() * (smax - smin), ry: rng() * TAU }); }
     if (!pts.length) return null;
     const m = new THREE.InstancedMesh(geo, treeMat, pts.length); m.castShadow = !!col; m.receiveShadow = true;
     pts.forEach((p, i) => { dummy.position.set(p.x, 0, p.z); dummy.rotation.set(0, p.ry, 0); dummy.scale.setScalar(p.s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); if (col) phys.addCircle(p.x, p.z, col * p.s, 2.4 * p.s, { cam: false }); });
     m.computeBoundingSphere(); m.userData.pts = pts; c.group.add(m); return m;
   };
   c.rocks = deco(geos.rock, 3, 0.7, 1.5, 2.2);
-  c.bushes = deco(geos.bush, 4, 0.8, 1.3, 0);
-  c.grass = deco(geos.grass, 40, 0.7, 1.25, 0);
+  const inSite = (x, z) => { for (const s of W.sites || []) if (Math.hypot(x - s.x, z - s.z) < s.cr) return true; return false; };
+  const cold = (x, z) => { const b = bioAt(x, z); return b === 'snow' || b === 'corrupt' || inSite(x, z); };
+  c.bushes = deco(geos.bush, 4, 0.8, 1.3, 0, cold);
+  c.grass = deco(geos.grass, 40, 0.7, 1.25, 0, cold);
   W.scene.add(c.group);
   c.built = true;
 }
@@ -239,7 +245,7 @@ function applyFog() {
     if (d + half < r && c.full) continue;
     c.full = d + half < r;
     for (const t of c.trees) {
-      const hide = t.r > r - 3, m = c[t.cm];
+      const hide = t.r > r - 3 || t.gone, m = c[t.cm];
       c.set(c.trunk, t.ti, t, t.alive ? 1 : 0.09, hide); if (m) c.set(m, t.ci, t, 1, hide || !t.alive);
     }
     if (c.trunk) c.trunk.instanceMatrix.needsUpdate = true; if (c.canA) c.canA.instanceMatrix.needsUpdate = true; if (c.canB) c.canB.instanceMatrix.needsUpdate = true;
@@ -249,7 +255,7 @@ function applyFog() {
 export function setFogColor(c) { fogWall.material.color.copy(c); fogRing.material.color.copy(c); }
 
 export function setTree(i, alive) {
-  const t = W.trees[i]; if (!t || t.alive === alive) return;
+  const t = W.trees[i]; if (!t || t.gone || t.alive === alive) return;
   t.alive = alive; const c = t.chunk, hide = t.r > W.fogShown - 3;
   c.set(c.trunk, t.ti, t, alive ? 1 : 0.09, hide); c.trunk.instanceMatrix.needsUpdate = true;
   const m = c[t.cm]; if (m) { c.set(m, t.ci, t, 1, hide || !alive); m.instanceMatrix.needsUpdate = true; }
@@ -274,7 +280,7 @@ export function findTree(x, z, dx, dz, range) {
 // a falling tree visual (trunk + canopy tipping over)
 export function fallingTree(t, dirx, dirz) {
   const g = new THREE.Group();
-  const a = new THREE.Mesh(geos.trunk, treeMat), b = new THREE.Mesh(t.type === 1 ? geos.canB : geos.canA, leafMat); a.castShadow = b.castShadow = true;
+  const a = new THREE.Mesh(geos.trunk, treeMat), b = new THREE.Mesh(geos[CANOPY[t.type] || 'canA'], leafMat); a.castShadow = b.castShadow = true;
   g.add(a, b); g.position.set(t.x, 0, t.z); g.scale.setScalar(t.s); g.rotation.y = t.ry;
   const pivot = new THREE.Group(); pivot.add(g); g.position.set(0, 0, 0); pivot.position.set(t.x, 0, t.z);
   const ax = new THREE.Vector3(dirz, 0, -dirx).normalize();
@@ -296,4 +302,4 @@ export function updateWorld(dt, cam, viewDist) {
 }
 // green / grey patches for the paper map
 export function mapShade(x, z) { return fbm(x * 0.012 + 40, z * 0.012 - 13, W.seed, 3); }
-export const inPond = (x, z) => { for (const p of W.ponds) if (dist(x, z, p.x, p.z) < p.r) return true; return false; };
+export const inPond = (x, z) => { for (const p of W.ponds) if (dist(x, z, p.x, p.z) < p.r) return true; for (const p of W.lakes || []) if (dist(x, z, p.x, p.z) < p.r) return true; return false; };

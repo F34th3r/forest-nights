@@ -12,12 +12,12 @@ export function resetState(seed, role = 'solo') {
     unlocked: {}, built: {},
     items: new Map(), ents: new Map(), builds: new Map(), players: new Map(),
     chestsOpen: new Set(), bushes: new Map(), deadTrees: new Map(), kids: { dino: 0, kraken: 0, squid: 0, koala: 0 }, kidFound: {},
-    nextId: 1, over: false, won: false, traderDay: false, pot: [], strongholdClear: false, campsCleared: {},
+    nextId: 1, over: false, won: false, traderDay: false, pot: [], strongholdClear: false, campsCleared: {}, nodes: new Map(), wx: 'clear', evt: null,
   });
   Object.assign(Me, {
     hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], bag: [], stack: {}, coins: 0, buys: {}, sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,
     cls: Me.cls || 'camper', skin: Me.skin || 'a', name: Me.name || 'Camper', diamonds: Me.diamonds || 0,
-    useCd: 0, reloadT: 0, placing: null, healT: 0, invuln: 0, dmgFlash: 0, stats: { chopped: 0, kills: 0 },
+    warm: 100, blessDay: -1, useCd: 0, reloadT: 0, placing: null, healT: 0, invuln: 0, dmgFlash: 0, stats: { chopped: 0, kills: 0 },
   });
 }
 export const isHost = () => G.role !== 'client';

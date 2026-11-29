@@ -16,9 +16,12 @@ import * as ui from './ui.js';
 import { hostGame, joinGame, netTick, makeCode, netInfo, closeNet } from './net.js';
 import { initAudio, sfx, sfxAt, music, loop, setListener, vol, setVol } from './audio.js';
 import { itemModel } from './items3d.js';
+import { initWeather, updateWeather, meteorFx, snapWeather, wxDebug } from './weather.js';
+import { updateBiomeVisuals, bioVis, BIO_NAME } from './biomes.js';
 import { $, clamp, lerp, damp, isTouch, dist } from './util.js';
 
 const canvas = $('c');
+let sawT = 0;
 let renderer, scene, camera, hemi, sun, clock = new THREE.Clock(), time = 0, quality = 'med', viewDist = 330, nightK = 0, menuMode = true, worldSeed = 0;
 const DAY = { bg: new THREE.Color(0xc5cad1), hemiSky: new THREE.Color(0xffffff), hemiGnd: new THREE.Color(0xa9c7a2), sun: new THREE.Color(0xfff3de) };
 const DUSK = { bg: new THREE.Color(0xd49a78) };
@@ -26,6 +29,7 @@ const SKYTOP = new THREE.Color();
 DAY.top = new THREE.Color(0x98a3b0);
 const NIGHT = { top: new THREE.Color(0x0b0920), bg: new THREE.Color(0x231c46), hemiSky: new THREE.Color(0x6570c8), hemiGnd: new THREE.Color(0x1c2c40), sun: new THREE.Color(0x8fa3ff) };
 const tmpC = new THREE.Color();
+const WXC = { rain: new THREE.Color(0x7f8893), snow: new THREE.Color(0xe6edf4), jung: new THREE.Color(0x86a67c), corr: new THREE.Color(0x3b2850), blood: new THREE.Color(0x6a0c14), bloodTop: new THREE.Color(0x520509), bloodLight: new THREE.Color(0xff5040), cave: new THREE.Color(0x0e0d12), fog: new THREE.Color(0x6a6f7e) };
 
 // ------------------------------------------------------------------ renderer / env
 function setupRenderer() {
@@ -60,9 +64,17 @@ function updateEnv(dt) {
   SKYTOP.copy(DAY.top).lerp(NIGHT.top, k); sky.userData.set(SKYTOP, tmpC); sky.position.copy(camera.position);
   U.uNight.value = k; U.uTime.value = time;
   const fireOn = G.started && G.fire && G.fire.fuel > 0; U.uFireR.value = menuMode ? C.FIRE_SAFE[2] : (fireOn ? safeR() : 0.01); U.uFireK.value = menuMode ? 1 : clamp(G.fire.fuel / 25, 0, 1); U.uRing.value = (menuMode || fireOn) ? 1 : 0;
-  scene.fog.near = lerp(70, 22, k); scene.fog.far = Math.min(viewDist + 60, lerp(400, 205, k));
-  hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18);
-  sun.color.copy(DAY.sun).lerp(tmpC.set(0xffb070), dusk * 0.8).lerp(NIGHT.sun, k); sun.intensity = lerp(1.5, 0.3, k);
+  // weather, biome air and night events
+  const wm = updateWeather(dt, camera.position.x, camera.position.z, P.pos.x, P.pos.z, G.started && !menuMode);
+  tmpC.lerp(WXC.rain, wm.rainK * 0.62 * (1 - k * 0.5)).lerp(WXC.snow, wm.snowBK * 0.5 * (1 - k)).lerp(WXC.jung, wm.jungK * 0.3 * (1 - k)).lerp(WXC.corr, wm.corrK * 0.6).lerp(WXC.blood, wm.bloodK * 0.75).lerp(WXC.fog, wm.fogK * 0.55).lerp(WXC.cave, wm.caveK * 0.85);
+  scene.background.copy(tmpC); scene.fog.color.copy(tmpC); setFogColor(tmpC);
+  SKYTOP.lerp(WXC.bloodTop, wm.bloodK * 0.8).lerp(WXC.rain, wm.rainK * 0.6 * (1 - k)); sky.userData.set(SKYTOP, tmpC);
+  scene.fog.near = lerp(70, 22, k) * (1 - wm.fogK * 0.7) * (1 - wm.caveK * 0.6); scene.fog.far = Math.min(viewDist + 60, lerp(400, 205, k)) * (1 - wm.fogK * 0.55) * (1 - wm.rainK * 0.22) * (1 - wm.corrK * 0.25) * (1 - wm.caveK * 0.55);
+  hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18) * (1 - wm.caveK * 0.6) * (1 - wm.rainK * 0.25) + wm.flashK * 2.6;
+  if (wm.bloodK > 0.01) { hemi.color.lerp(WXC.bloodLight, wm.bloodK * 0.85); hemi.groundColor.lerp(WXC.blood, wm.bloodK); hemi.intensity *= 1 + wm.bloodK * 0.5; }
+  U.uBlood.value = wm.bloodK;
+  sun.color.copy(DAY.sun).lerp(tmpC.set(0xffb070), dusk * 0.8).lerp(NIGHT.sun, k); sun.intensity = lerp(1.5, 0.3, k) * (1 - wm.caveK * 0.85) * (1 - wm.rainK * 0.5) + wm.flashK * 1.5;
+  if (wm.bloodK > 0.01) sun.color.lerp(WXC.bloodLight, wm.bloodK);
   // shadow frustum follows the player, snapped to texels so shadows do not swim
   const px = menuMode ? 0 : P.pos.x, pz = menuMode ? 0 : P.pos.z, snap = 190 / sun.shadow.mapSize.x * 2;
   const sx = Math.round(px / snap) * snap, sz = Math.round(pz / snap) * snap;
@@ -102,8 +114,14 @@ function wireFx() {
     else if (f.k === 'toss') { const o = itemModel(f.t); let t = 0; scene.add(o); fx.push({ update(dt) { t += dt / 0.4; const k = Math.min(1, t); o.position.set(lerp(f.x, f.tx, k), 3 + Math.sin(k * Math.PI) * 5 - k * 2, lerp(f.z, f.tz, k)); o.rotation.x += dt * 8; if (k >= 1) { scene.remove(o); if (f.tx === 0 && f.tz === 0) burst(0, 4, 0, 0xffb040, 6, 14, 0.4); return false; } return true; } }); }
     else if (f.k === 'screech') sfxAt('stalker', f.x, f.z, 1, 1, 320);
     else if (f.k === 'horn') sfx('horn', 0.8);
+    else if (f.k === 'mine') { burst(f.x, 2.5, f.z, { ice: 0xa8dcf4, amber: 0xffa62e, ore: 0x8f8c97, void: 0xb04fff }[f.c] || 0xcccccc, 6, 12, 0.35); sfxAt('clang', f.x, f.z, 0.7, f.c === 'ice' ? 1.6 : 1.1); }
+    else if (f.k === 'saw') { sawT = f.t; if (bioVis.sawmill) sfxAt('grind', bioVis.sawmill.position.x, bioVis.sawmill.position.z, 0.9, 1.3); }
+    else if (f.k === 'bless') { for (let i = 0; i < 3; i++) burst(f.x, 4 + i, f.z, [0xff7ad9, 0x7ad7ff, 0xfff2a0][i], 8, 14, 0.3); sfxAt('levelup', f.x, f.z, 0.6, 1.4); if (f.pid === G.myId) { Me.hp = inv.maxHp(); Me.hunger = Math.min(C.HUNGER, Me.hunger + 40); Me.warm = 100; P.boostT = 8; toast('The fairies bless you: healed, fed and fast for a while!', 'good'); } }
+    else if (f.k === 'meteor') meteorFx(f.x, f.z, fx, burst);
+    else if (f.k === 'boom') { burst(f.x, 1, f.z, 0xff8a2e, 16, 26, 0.6); burst(f.x, 1, f.z, 0x3a3232, 10, 20, 0.8); flash(f.x, 3, f.z, 0xffa040, 30, 0.3); sfxAt('impact', f.x, f.z, 1, 0.6, 400); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 120) P.shake = Math.max(P.shake, 1 - d / 120); }
   });
   bus.on('floatText', floatText);
+  bus.on('bioEnter', (b) => ui.splash(BIO_NAME[b], { snow: 'it is freezing here: wear warm clothes', jungle: 'dense, wild and full of jaguars', corrupt: 'something is very wrong here', fairy: 'a calm and magical place', cave: 'mine the ore, mind the crawlers' }[b]));
   bus.on('treeHit', (i, b) => { const t = b ? G.builds.get(b) : W.trees[i]; if (!t) return; sfxAt('chop', t.x, t.z, 0.9, 0.9 + Math.random() * 0.2); const dx = P.pos.x - t.x, dz = P.pos.z - t.z, d = Math.hypot(dx, dz) || 1; burst(t.x + dx / d * 1.4, 3.6, t.z + dz / d * 1.4, 0xc98a58, 6, 13, 0.35); });
   bus.on('entAttack', (e) => { if (e.t === 'wolf' || e.t === 'alpha') sfxAt('wolf', e.x, e.z, 0.8, e.t === 'alpha' ? 0.8 : 1); else if (e.t === 'bear') sfxAt('bear', e.x, e.z, 1); else sfxAt('swing', e.x, e.z, 0.6, 0.8); });
   bus.on('mySwing', (kind, dur) => { const me = G.players.get(G.myId); if (me && me.av) me.av.swing(kind, dur); });
@@ -143,12 +161,12 @@ function restoreInv(m) { if (!m || !m.hotbar) return false; Object.assign(Me, { 
 // ------------------------------------------------------------------ world + game flow
 let worldKey = '';
 function buildScene(cfg) {
-  worldSeed = cfg.seed; worldKey = cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1); scene.clear(); fx.length = 0; addLights();
+  worldSeed = cfg.seed; worldKey = cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1) + '|' + (cfg.diff ?? 1); scene.clear(); fx.length = 0; addLights(); initWeather(scene);
   generate(cfg.seed, cfg); buildWorld(scene); initEnts(scene); initPlayers(scene); buildCamp();
 }
 function enterGame(role, cfg) {
   resetState(cfg.seed, role); G.cfg = cfg; applyCfg(cfg);
-  if (worldKey !== cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1)) buildScene(cfg);
+  if (worldKey !== cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1) + '|' + (cfg.diff ?? 1)) buildScene(cfg);
   clearPlayers();
   const me = addPlayer({ id: G.myId, name: Me.name, skin: Me.skin, cls: Me.cls, x: 6, z: 14 }, true);
   resetPlayer(6, 14); setFog(C.FOG_R[1], true);
@@ -284,7 +302,7 @@ function frame() {
   updatePlayers(dt, nightK > 0.5);
   updateEntVisuals(dt, camInfo);
   updateLogicVisuals(dt, time, camInfo);
-  updateWorld(dt, camInfo, viewDist);
+  updateWorld(dt, camInfo, viewDist); updateBiomeVisuals(dt, time, camInfo); if (bioVis.sawmill) { sawT -= dt; bioVis.sawmill.userData.update(dt, sawT > 0); }
   updateEnv(dt);
   if (G.started && !menuMode) { ui.updateHUD(dt); ui.tickPanels(dt); }
   renderer.render(scene, camera);
@@ -309,7 +327,7 @@ async function boot() {
   ui.setLoad(0.85, 'Lighting the fire...');
   await new Promise((r) => setTimeout(r, 30));
   ui.renderIcons(renderer);
-  initLogic(scene); inv.initInv(scene); initInput($('touch')); wireFx();
+  initLogic(scene); inv.initInv(scene); initWeather(scene); initInput($('touch')); wireFx();
   ui.initUI(handlers); ui.initMenu(handlers);
   resetState((Math.random() * 1e9) | 0, 'solo');
   migrateOld();
@@ -333,7 +351,7 @@ async function boot() {
   if (retry && loadWorld(retry)) handlers.play(retry, { morning: true }).catch((e) => toast(e.message, 'bad'));
   addEventListener('beforeunload', () => saveGame(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
-  window.__game = { G, Me, P, W, worlds: { listWorlds, loadWorld }, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
+  window.__game = { wxDebug, setNightK: (v) => { nightK = v; snapWeather(); }, G, Me, P, W, worlds: { listWorlds, loadWorld }, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
   window.DONE = true;
 }
 boot().catch((e) => { console.error(e); $('loadText').textContent = 'Something went wrong while loading: ' + e.message; });

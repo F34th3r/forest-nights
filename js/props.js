@@ -201,7 +201,7 @@ export function makeBoard(title = 'MISSING KIDS') {
 }
 
 // ------------------------------------------------------------------ chests
-const CHEST_TINT = { common: [0x9c6a44, 0x8d939b], good: [0x4f9a4a, 0xd8dde3], gold: [0xb07a2a, 0xf5c542], ruby: [0x7a2030, 0xff5a6e] };
+const CHEST_TINT = { common: [0x9c6a44, 0x8d939b], good: [0x4f9a4a, 0xd8dde3], gold: [0xb07a2a, 0xf5c542], ruby: [0x7a2030, 0xff5a6e], corrupt: [0x2e1640, 0xb04fff], frost: [0x6f8fb0, 0xe8f6ff] };
 const chestGeo = {};
 function bakeChest(tier) {
   if (chestGeo[tier]) return chestGeo[tier];

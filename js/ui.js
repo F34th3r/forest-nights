@@ -5,6 +5,7 @@ import { G, Me, bus, toast, saveProfile, daysPerNight, kidsSaved, bedCount } fro
 import { $, el, fmtTime, clamp, dist } from './util.js';
 import { itemModel, heldModel, hasHeld } from './items3d.js';
 import { makeBuild } from './props.js';
+import { bioAt } from './biomes.js';
 import { Avatar } from './avatar.js';
 import { P, camera } from './player.js';
 import { input } from './input.js';
@@ -122,7 +123,7 @@ const v3 = new THREE.Vector3(); let promptKey = '', lastDay = -1, lastClock = ''
 export function updateHUD(dt) {
   const set = (id, frac, show) => { const b = $(id); b.classList.toggle('hidden', !show); if (show) b.firstElementChild.style.width = clamp(frac, 0, 1) * 100 + '%'; };
   set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / inv.maxHp(), Me.hp < inv.maxHp() - 0.5); 
-  const hd = inv.heldDef(); set('barBattery', Me.battery, !!(hd && hd.kind === 'light'));
+  const hd = inv.heldDef(); set('barBattery', Me.battery, !!(hd && hd.kind === 'light')); set('barWarm', (Me.warm ?? 100) / 100, !!Me.cold);
   $('vignette').style.opacity = clamp(Me.dmgFlash * 0.9 + (Me.hp < 30 ? (30 - Me.hp) / 60 : 0), 0, 1);
   if (G.day !== lastDay) { lastDay = G.day; $('dayLabel').textContent = 'Day ' + G.day; }
   // clock (needs a sundial), compass, map
@@ -236,7 +237,7 @@ export function drawMap() {
   g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const wx = ((i + 0.5) / N - 0.5) * 2 * R * 1.02, wz = ((j + 0.5) / N - 0.5) * 2 * R * 1.02, r = Math.hypot(wx, wz); if (r > R) continue;
-    g.fillStyle = r > W.fogR ? '#1c1f24' : (mapShade(wx, wz) < 0.36 ? '#8c8c8c' : '#087a31'); g.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
+    const bb = r > W.fogR ? null : bioAt(wx, wz); g.fillStyle = r > W.fogR ? '#1c1f24' : bb === 'snow' ? '#e4ebf2' : bb === 'corrupt' ? '#4a2a5e' : bb === 'fairy' ? '#d98ad0' : bb === 'jungle' ? (mapShade(wx, wz) < 0.36 ? '#3f6a32' : '#04502a') : (mapShade(wx, wz) < 0.36 ? '#8c8c8c' : '#087a31'); g.fillRect(i * cell, j * cell, cell + 0.5, cell + 0.5);
   }
   const pt = (x, z) => [S / 2 + x * k, S / 2 + z * k];
   const house = (x, z, done) => { const [a, b] = pt(x, z); g.fillStyle = '#8a3b1c'; g.beginPath(); g.moveTo(a - 12, b - 2); g.lineTo(a, b - 13); g.lineTo(a + 12, b - 2); g.fill(); g.fillStyle = '#c9662f'; g.fillRect(a - 9, b - 2, 18, 11); g.strokeStyle = '#5a2a12'; g.lineWidth = 1.5; for (let y = 1; y < 9; y += 3.5) { g.beginPath(); g.moveTo(a - 9, b + y); g.lineTo(a + 9, b + y); g.stroke(); } };
@@ -247,7 +248,12 @@ export function drawMap() {
   for (const s of W.towers) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#7a4f2b'; g.fillRect(a - 1.5, b - 6, 3, 15); g.fillRect(a - 6, b - 8, 12, 4); g.fillStyle = '#4a5568'; g.beginPath(); g.moveTo(a - 8, b - 8); g.lineTo(a, b - 16); g.lineTo(a + 8, b - 8); g.fill(); }
   for (const s of W.shops) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = s.kind === 'market' ? '#3f9a4a' : '#c9402e'; g.fillRect(a - 10, b - 9, 20, 6); g.fillStyle = '#b98450'; g.fillRect(a - 8, b - 3, 16, 10); g.fillStyle = '#d6b13c'; g.beginPath(); g.arc(a, b + 2, 3.5, 0, 7); g.fill(); }
   for (const s of W.wells) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#87858c'; g.beginPath(); g.arc(a, b, 5.5, 0, 7); g.fill(); g.fillStyle = '#1746d6'; g.beginPath(); g.arc(a, b, 3, 0, 7); g.fill(); }
-  for (const c of W.chests) { if (Math.hypot(c.x, c.z) > W.fogR) continue; const [a, b] = pt(c.x, c.z), col = { common: '#8a6a3c', good: '#3f8a3a', gold: '#e0b020', ruby: '#d02a4a' }[c.tier]; g.fillStyle = '#2a1c10'; g.fillRect(a - 8, b - 6, 16, 12); g.fillStyle = col; g.fillRect(a - 6.5, b - 4.5, 13, 9); g.fillStyle = '#2a1c10'; g.fillRect(a - 6.5, b - 1, 13, 1.5); if (G.chestsOpen.has(c.id)) cross(a, b); }
+  for (const s of W.sites || []) { if (Math.hypot(s.x, s.z) > W.fogR) continue; const [a, b] = pt(s.x, s.z);
+    if (s.k === 'tailor') house(s.x, s.z); else if (s.k === 'lake') { g.fillStyle = '#bfe6fa'; g.beginPath(); g.arc(a, b, 22 * k + 2, 0, 7); g.fill(); }
+    else if (s.k === 'dome') { g.fillStyle = '#4a4650'; g.beginPath(); g.arc(a, b, 12, Math.PI, 0); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(a, b, 5, Math.PI, 0); g.fill(); }
+    else if (s.k === 'sawmill') { g.fillStyle = '#8a5a34'; g.fillRect(a - 10, b - 4, 20, 8); g.fillStyle = '#cfd6dd'; g.beginPath(); g.arc(a, b - 6, 5, 0, 7); g.fill(); }
+    else { const col = { shrine: '#8fd8ff', temple: '#c9a44a', grove: '#ff7ad9', voidaltar: '#b04fff' }[s.k]; if (col) { g.fillStyle = col; g.beginPath(); g.moveTo(a, b - 11); g.lineTo(a + 9, b); g.lineTo(a, b + 11); g.lineTo(a - 9, b); g.closePath(); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 2; g.stroke(); } } }
+  for (const c of W.chests) { if (Math.hypot(c.x, c.z) > W.fogR) continue; const [a, b] = pt(c.x, c.z), col = { common: '#8a6a3c', good: '#3f8a3a', gold: '#e0b020', ruby: '#d02a4a', corrupt: '#9a3ad0', frost: '#9fd8ff' }[c.tier]; g.fillStyle = '#2a1c10'; g.fillRect(a - 8, b - 6, 16, 12); g.fillStyle = col; g.fillRect(a - 6.5, b - 4.5, 13, 9); g.fillStyle = '#2a1c10'; g.fillRect(a - 6.5, b - 1, 13, 1.5); if (G.chestsOpen.has(c.id)) cross(a, b); }
   for (const cc of W.cultCamps) if (Math.hypot(cc.x, cc.z) < W.fogR) { const [a, b] = pt(cc.x, cc.z); g.fillStyle = '#7a1f2b'; g.beginPath(); g.moveTo(a - 10, b + 7); g.lineTo(a, b - 10); g.lineTo(a + 10, b + 7); g.fill(); }
   if (W.stronghold && Math.hypot(W.stronghold.x, W.stronghold.z) < W.fogR) { const [a, b] = pt(W.stronghold.x, W.stronghold.z); g.fillStyle = '#4a4650'; g.fillRect(a - 13, b - 9, 26, 18); g.fillStyle = '#6f6a72'; for (let i = 0; i < 4; i++) g.fillRect(a - 13 + i * 7.2, b - 13, 4.5, 5); if (G.strongholdClear) cross(a, b); }
   for (const cg of W.cages) { const seen = G.kidFound[cg.id] || (G.built.radar && Math.hypot(cg.x, cg.z) < W.fogR); if (!seen || G.kids[cg.id] === 2) continue; const [a, b] = pt(cg.x, cg.z); g.fillStyle = '#' + cg.def.color.toString(16).padStart(6, '0'); g.beginPath(); g.arc(a, b, 9, 0, 7); g.fill(); g.fillStyle = '#ffd9b5'; g.beginPath(); g.arc(a, b + 1, 5.5, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, 10.5, 0, 7); g.stroke(); }

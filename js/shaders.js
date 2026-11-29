@@ -8,6 +8,12 @@ export const U = {
   uFireR: { value: 34 },         // radius of the light circle
   uFireK: { value: 1 },          // 0 = fire out .. 1 = full
   uRing: { value: 1 },           // ring line visibility
+  uBioA: { value: new THREE.Vector3(0, 2, 4) },   // biome sector angles: snow, jungle, corruption
+  uBioW: { value: new THREE.Vector3(0.62, 0.62, 0.5) },
+  uBioR: { value: new THREE.Vector3(230, 230, 400) },
+  uFairy: { value: new THREE.Vector3(0, 0, 0) },   // grove x, z, radius
+  uCold: { value: 0 },
+  uBlood: { value: 0 },                              // frost on the screen edge (not used by the ground)
 };
 
 const NOISE = /* glsl */`
@@ -32,7 +38,8 @@ export function patchFireLight(mat, ground = false) {
   vWPf = (modelMatrix * vec4(transformed, 1.0)).xyz;
 #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWPf; uniform float uTime, uNight, uFireR, uFireK, uRing;
+varying vec3 vWPf; uniform float uTime, uNight, uFireR, uFireK, uRing, uBlood; uniform vec3 uBioA, uBioW, uBioR, uFairy;
+float angD(float a, float b){ return abs(mod(a - b + 3.14159265, 6.2831853) - 3.14159265); }
 ${NOISE}`);
     if (ground) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
@@ -40,7 +47,20 @@ ${NOISE}`);
     float big = fbm(wp * 0.011), mid = fbm(wp * 0.05 + 7.3), fine = vn(wp * 1.7);
     vec3 tint = mix(vec3(0.80, 0.93, 0.70), vec3(1.10, 1.08, 0.86), smoothstep(0.30, 0.72, big));   // drier / lusher patches
     tint *= 0.90 + 0.16 * mid + 0.07 * (fine - 0.5);
-    diffuseColor.rgb *= tint; }`);
+    diffuseColor.rgb *= tint;
+    // biomes
+    float fr = length(wp), fa = atan(wp.y, wp.x), edge = (fbm(wp * 0.03) - 0.5) * 0.16;
+    float wS = (1.0 - smoothstep(uBioW.x - 0.08, uBioW.x + 0.04, angD(fa, uBioA.x) + edge)) * smoothstep(uBioR.x - 14.0, uBioR.x + 6.0, fr + edge * 60.0);
+    float wJ = (1.0 - smoothstep(uBioW.y - 0.08, uBioW.y + 0.04, angD(fa, uBioA.y) + edge)) * smoothstep(uBioR.y - 14.0, uBioR.y + 6.0, fr + edge * 60.0);
+    float wC = (1.0 - smoothstep(uBioW.z - 0.08, uBioW.z + 0.04, angD(fa, uBioA.z) + edge)) * smoothstep(uBioR.z - 14.0, uBioR.z + 6.0, fr + edge * 60.0);
+    float wF = uFairy.z > 0.0 ? 1.0 - smoothstep(uFairy.z - 8.0, uFairy.z + 4.0, distance(wp, uFairy.xy)) : 0.0;
+    vec3 snowC = vec3(0.90, 0.94, 1.0) * (0.86 + 0.12 * mid + 0.06 * fine) - vec3(0.12, 0.08, 0.0) * smoothstep(0.55, 0.8, big);
+    diffuseColor.rgb = mix(diffuseColor.rgb, snowC, wS * 0.96);
+    vec3 jungC = mix(vec3(0.16, 0.36, 0.12), vec3(0.30, 0.42, 0.14), smoothstep(0.35, 0.7, mid)) * (0.85 + 0.25 * fine) + vec3(0.18, 0.11, 0.04) * step(0.78, vn(wp * 0.45));
+    diffuseColor.rgb = mix(diffuseColor.rgb, jungC, wJ * 0.85);
+    float vein = smoothstep(0.47, 0.5, fbm(wp * 0.09)) * (1.0 - smoothstep(0.5, 0.53, fbm(wp * 0.09)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.13, 0.24) * (0.8 + 0.4 * mid) + vec3(0.55, 0.15, 0.8) * vein, wC);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 1.05, 1.1) + vec3(0.12, 0.04, 0.14) * step(0.82, vn(wp * 0.6)), wF); }`);
     }
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
   { float fd = length(vWPf.xz);
@@ -50,6 +70,7 @@ ${NOISE}`);
     gl_FragColor.rgb += diffuseColor.rgb * vec3(1.0, 0.66, 0.36) * glow * (0.42 + 1.1 * fall * fall);
     gl_FragColor.rgb *= 1.0 - uNight * 0.36 * (1.0 - inside);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.78, 0.8, 1.12), uNight * (1.0 - inside) * 0.6);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.5, 0.35, 0.15))) * vec3(1.6, 0.35, 0.3), uBlood * (1.0 - inside * 0.7) * 0.8);
     ${ground ? `
     float ang = atan(vWPf.z, vWPf.x);
     float dash = step(0.42, fract(ang * uFireR / 6.2832 / 3.2 + uTime * 0.05));
@@ -70,7 +91,7 @@ export function makeSky() {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { ...U, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uMoonDir: { value: new THREE.Vector3(0.4, 0.55, -0.7).normalize() } },
     vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `varying vec3 vD; uniform vec3 uTop, uHor, uMoonDir; uniform float uTime, uNight;
+    fragmentShader: `varying vec3 vD; uniform vec3 uTop, uHor, uMoonDir; uniform float uTime, uNight, uBlood;
 ${NOISE}
 void main(){
   float h = clamp(vD.y, -0.1, 1.0);
@@ -79,8 +100,8 @@ void main(){
   vec2 cp = vD.xz / max(0.12, vD.y + 0.15) * 1.4 + vec2(uTime * 0.012, uTime * 0.004);
   float c = fbm(cp) * 0.75 + fbm(cp * 2.7 + 3.1) * 0.35;
   float cl = smoothstep(0.42, 0.85, c) * smoothstep(0.0, 0.25, h);
-  vec3 cloudCol = mix(vec3(0.93, 0.94, 0.96), vec3(0.20, 0.19, 0.33), uNight);
-  vec3 shade = mix(vec3(0.70, 0.72, 0.76), vec3(0.12, 0.11, 0.22), uNight);
+  vec3 cloudCol = mix(mix(vec3(0.93, 0.94, 0.96), vec3(0.20, 0.19, 0.33), uNight), vec3(0.42, 0.06, 0.06), uBlood);
+  vec3 shade = mix(mix(vec3(0.70, 0.72, 0.76), vec3(0.12, 0.11, 0.22), uNight), vec3(0.16, 0.02, 0.03), uBlood);
   col = mix(col, mix(cloudCol, shade, smoothstep(0.55, 1.0, c)), cl * (0.85 - 0.25 * uNight));
   // stars + moon at night
   if (uNight > 0.01) {
@@ -89,8 +110,8 @@ void main(){
     float tw = 0.6 + 0.4 * sin(uTime * 3.0 + h21(si + 3.0) * 30.0);
     col += vec3(st * tw * uNight);
     float md = dot(vD, uMoonDir);
-    col += vec3(0.85, 0.88, 1.0) * smoothstep(0.9993, 0.9996, md) * uNight * (1.0 - cl * 0.7);
-    col += vec3(0.25, 0.28, 0.5) * pow(max(md, 0.0), 300.0) * uNight;
+    col += mix(vec3(0.85, 0.88, 1.0), vec3(1.0, 0.18, 0.1), uBlood) * smoothstep(0.9990 - uBlood * 0.0012, 0.9994 - uBlood * 0.0012, md) * uNight * (1.0 - cl * 0.7 * (1.0 - uBlood));
+    col += mix(vec3(0.25, 0.28, 0.5), vec3(0.9, 0.1, 0.05), uBlood) * pow(max(md, 0.0), 300.0 - uBlood * 220.0) * uNight;
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>

@@ -1,5 +1,5 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {
@@ -117,6 +117,20 @@ export const ITEMS = {
   ammo_rifle:    { name: 'Rifle Ammo', kind: 'ammo', n: 6 },
   ammo_shotgun:  { name: 'Shotgun Ammo', kind: 'ammo', n: 6 },
   ammo_bolt:     { name: 'Crossbow Bolts', kind: 'ammo', n: 8 },
+  // ---------------- biome materials (go into the sack) ----------------
+  frost_crystal: { name: 'Frost Crystal', kind: 'mat', offer: 'frost' },
+  amber:         { name: 'Amber', kind: 'mat', offer: 'amber' },
+  iron_ore:      { name: 'Iron Ore', kind: 'mat' },
+  void_shard:    { name: 'Void Shard', kind: 'mat', offer: 'void' },
+  fairy_dust:    { name: 'Fairy Dust', kind: 'mat', offer: 'fairy' },
+  meteor_shard:  { name: 'Meteor Shard', kind: 'scrap', scrap: 6 },
+  plank:         { name: 'Planks', kind: 'fuel', fuel: 6, wood: 3 },
+  fox_pelt:      { name: 'Arctic Fox Pelt', kind: 'pelt' },
+  polar_pelt:    { name: 'Polar Bear Pelt', kind: 'pelt' },
+  jaguar_pelt:   { name: 'Jaguar Pelt', kind: 'pelt' },
+  // ---------------- warm clothing (worn from the hotbar) ----------------
+  beanie:    { name: 'Wool Beanie', kind: 'armor', hot: 1, dr: 0, warm: 0.35, tier: 1 },
+  warm_coat: { name: 'Fur Coat', kind: 'armor', hot: 1, dr: 0.1, warm: 0.6, tier: 2 },
 };
 for (const k in ITEMS) ITEMS[k].id = k;
 
@@ -161,6 +175,11 @@ export const ENEMIES = {
   cultist:   { name: 'Cultist', hp: 60, dmg: 11, speed: 14.5, aggro: 100, atkCd: 1.4, wind: 0.42, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2], ['coin', 0.7], ['coin_pile', 0.35]] },
   crossbow_cultist: { name: 'Crossbow Cultist', hp: 55, dmg: 12, speed: 13, aggro: 120, atkCd: 2.8, wind: 0.7, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05], ['coin_pile', 0.6]] },
   juggernaut: { name: 'Juggernaut Cultist', hp: 330, dmg: 30, speed: 11, aggro: 100, atkCd: 2.2, wind: 0.65, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08], ['coin_pile', 1], ['coin_pile', 0.6]] },
+  arctic_fox:  { name: 'Arctic Fox', hp: 26, dmg: 0, speed: 15, flee: 22, r: 1.3, drops: [['morsel', 1], ['fox_pelt', 0.5]], passive: 1 },
+  polar_bear:  { name: 'Polar Bear', hp: 330, dmg: 32, speed: 22, aggro: 70, atkCd: 2.0, wind: 0.6, atkRange: 9, r: 3.2, drops: [['ribs', 1], ['ribs', 0.7], ['polar_pelt', 0.5], ['coin_pile', 0.6]] },
+  jaguar:      { name: 'Jaguar', hp: 95, dmg: 15, speed: 25, aggro: 70, atkCd: 1.5, wind: 0.4, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['jaguar_pelt', 0.4], ['coin', 0.5]] },
+  crawler:     { name: 'Cave Crawler', hp: 48, dmg: 10, speed: 19, aggro: 55, atkCd: 1.3, wind: 0.35, atkRange: 6, r: 1.8, drops: [['iron_ore', 0.35], ['coin', 0.4]] },
+  corrupt_wolf: { name: 'Corrupted Wolf', hp: 130, dmg: 21, speed: 23, aggro: 85, atkCd: 1.5, wind: 0.42, atkRange: 8, r: 2.6, drops: [['steak', 1], ['void_shard', 0.5], ['coin_pile', 0.5]] },
   stalker:   { name: 'The Stalker', hp: 1e9, dmg: 30, speed: 21, aggro: 150, atkCd: 2.4, atkRange: 7.5, r: 2.2, immortal: 1 },
 };
 
@@ -169,6 +188,7 @@ export const CHESTS = {
   common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['coin', 14], ['coin_pile', 4], ['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
   good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['coin_pile', 12], ['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
   gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['coin_pile', 16], ['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
+  corrupt: { name: 'Corrupted Chest', n: [3, 4], hold: 7, loot: [['void_shard', 16], ['coin_pile', 12], ['medkit', 8], ['shotgun', 5], ['scythe', 4], ['ammo_shotgun', 8], ['cultist_gem', 6], ['diamond', 5]] },
   ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 9, loot: [['coin_pile', 14], ['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
 };
 

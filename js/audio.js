@@ -6,6 +6,7 @@ const FILES = {
   chop: 'chop', fire: 'fire', wolf: 'wolf', bear: 'bear', stalker: 'stalker', shot: 'revolver', treefall: 'treefall', eat: 'eat', night_amb: 'night_amb', day_amb: 'day_amb',
   swing: 'swing', chest: 'chest', grind: 'grind', horn: 'horn',
   step: 'nf_step', hit: 'nf_hit', hurt: 'nf_hurt', pickup: 'nf_coin', confirm: 'nf_confirm', downed: 'nf_downed', impact: 'nf_impact', kill: 'nf_kill', land: 'nf_land', levelup: 'nf_level_up', revive: 'nf_revive', ui: 'nf_ui', gem: 'nf_gem',
+  thunder: 'thunder', rain: 'rain_loop', wind: 'wind_snow', splash: 'splash', owl: 'owl_screech', anvil: 'anvil',
   music_day: 'music_day', music_night: 'music_night', music_menu: 'music_menu',
 };
 let ctx, master, sfxGain, musicGain; const buf = {}, loops = {};

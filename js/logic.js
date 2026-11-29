@@ -10,6 +10,7 @@ import { camera } from './player.js';
 import { spawnVis, removeVis, spawnEnt, packEnt, damageEnt, setEntHooks, hostUpdateEnts, hostPopulation, spawnRaid, spawnStalker, ST, safeR } from './ents.js';
 import { mulberry32, weighted, dist, TAU, clamp, pick } from './util.js';
 import { Avatar, nameTag } from './avatar.js';
+import { handleBio, applyBio, bioDawn, bioDusk, burnK, setBioHooks } from './bioplay.js';
 
 let scene; export const fx = [];        // running visual effects: {update(dt) -> bool}
 export const stations = {};             // fire, bench, grinder, board, trader npc...
@@ -52,6 +53,7 @@ function plantedTree(b) {
 }
 
 export function apply(ev) {
+  if (applyBio(ev)) return;
   switch (ev.e) {
     case 'item': { const it = ev.it; if (G.items.has(it.id)) break; G.items.set(it.id, it); addItemVis(it, ev.from); break; }
     case 'items': for (const it of ev.list) { if (!G.items.has(it.id)) { G.items.set(it.id, it); addItemVis(it, ev.from); } } break;
@@ -155,6 +157,7 @@ export { canPay };
 
 export function handle(pid, a) {
   const p = G.players.get(pid); if (!p) return;
+  if (handleBio(pid, p, a)) return;
   switch (a.a) {
     case 'pick': { const it = G.items.get(a.id); if (it && dist(p.x, p.z, it.x, it.z) < C.REACH + 8) emit({ e: 'take', id: a.id, by: pid, mode: a.mode }); break; }
     case 'drop': {
@@ -252,7 +255,7 @@ export function hostTick(dt) {
   if (G.night && !G.stalkerOut && G.t > 6) { G.stalkerOut = true; spawnStalker(); }
   if (!G.night && !G.warned && G.raidTonight && G.t > C.DAY_LEN - 40) { G.warned = true; emit({ e: 'msg', text: 'Drums in the distance... cultists will attack tonight.', cls: 'bad' }); }
   // --- fire burns down
-  const f = G.fire; burnAcc += dt * C.FIRE_BURN * (G.night ? 1.25 : 0.8); fireSyncT += dt;
+  const f = G.fire; burnAcc += dt * C.FIRE_BURN * (G.night ? 1.25 : 0.8) * burnK(); fireSyncT += dt;
   if (burnAcc >= 1 || (fireSyncT > 4 && burnAcc > 0.2)) { const nf = Math.max(0, f.fuel - burnAcc); burnAcc = 0; fireSyncT = 0; if (nf !== f.fuel) { emit({ e: 'fire', level: f.level, xp: f.xp, fuel: +nf.toFixed(1) }); if (nf <= 0) emit({ e: 'msg', text: 'The campfire went out!', cls: 'bad' }); else if (nf < 15 && f.fuel >= 15) emit({ e: 'msg', text: 'The campfire is burning low.', cls: 'bad' }); } }
   // --- cooking next to the fire
   cookT += dt;
@@ -269,12 +272,14 @@ function startNight() {
   if (G.skipNight) { emit({ e: 'skip', on: false }); G.nights++; startDay(true, true); return; }
   G.stalkerOut = false;
   emit({ e: 'phase', night: true, day: G.day, nights: G.nights, t: 0 });
+  bioDusk();
   if (G.raidTonight) later(9, () => { if (G.night && !G.over) { const n = spawnRaid(); emit({ e: 'msg', text: `Cultist raid! ${n} of them are marching on the camp.`, cls: 'bad' }); emit({ e: 'fx', k: 'horn' }); } });
 }
 function startDay(fromNight, skipped) {
   if (fromNight && !skipped) G.nights++;
   const day = fromNight ? G.day + daysPerNight() : G.day;
   emit({ e: 'phase', night: false, day, nights: G.nights, t: 0, skipped });
+  bioDawn();
   G.warned = false; G.raidTonight = G.cfg.raids !== 0 && G.nights >= 2 && (G.nights + 1) % 3 === 0;
   // growth & production
   const grow = []; for (const [i, n] of G.deadTrees) if (G.nights - n >= 3) grow.push(i); if (grow.length) emit({ e: 'treeGrow', list: grow });
@@ -305,12 +310,14 @@ export function initLogic(sc) {
       const def = ENEMIES[e.t], drops = [], killer = CLASSES.find((c) => c.id === (G.players.get(e.tgt) || {}).cls) || {};
       for (const [t, ch] of def.drops || []) if (rnd() < ch + (ITEMS[t] && ITEMS[t].kind === 'pelt' ? killer.pelts || 0 : 0)) drops.push(t);
       if (def.human && rnd() < 0.05) drops.push('diamond');
+      if (G.evt === 'blood' && !def.passive) drops.push(rnd() < 0.5 ? 'coin_pile' : 'coin');
       if (drops.length) later(0.5, () => spawnItems(drops, e.x, e.z, 1, 3.5, 2));
     },
   });
   bus.on('kidHome', (e) => { if (G.kids[e.kid] === 2) return; e.sit = true; const i = KIDS.findIndex((k) => k.id === e.kid), a = 2.2 + i * 0.5; e.x = Math.cos(a) * 15; e.z = Math.sin(a) * 15; e.ry = Math.atan2(-e.x, -e.z); emit({ e: 'entUp', id: e.id, s: { sit: true, x: e.x, z: e.z, ry: e.ry } }); emit({ e: 'kid', id: e.kid, state: 2 }); emit({ e: 'gems', n: 5 }); });
   bus.on('fortClear', () => { if (!G.strongholdClear) { emit({ e: 'fort' }); spawnItems(['forest_gem', 'cultist_gem', 'cultist_gem'], W.stronghold.x, W.stronghold.z, 7, 10, 3); emit({ e: 'gems', n: 8 }); } });
   bus.on('hostFx', (f) => emit({ e: 'fx', ...f }));
+  setBioHooks({ emit, spawnItems });
 }
 
 // static scene pieces that every peer builds (camp, chests, bushes)
@@ -379,7 +386,7 @@ export function makeSnap() {
     items: [...G.items.values()].map((i) => ({ id: i.id, t: i.t, x: i.x, z: i.z, ry: i.ry, cookT: i.cookT })),
     builds: [...G.builds.values()].map((b) => ({ id: b.id, t: b.t, x: b.x, z: b.z, ry: b.ry, grown: b.grown })),
     ents: [...G.ents.values()].filter((e) => e.st !== ST.DEAD).map(packEnt),
-    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees],
+    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees], nodes: [...G.nodes], wx: G.wx, evt: G.evt,
   };
 }
 export function loadSnap(s) {
@@ -396,6 +403,7 @@ export function loadSnap(s) {
   step('creatures', () => { for (const d of s.ents || []) apply({ e: 'ent', d }); });
   step('kids', () => { for (const k of KIDS) { G.kidFound[k.id] = (s.kidFound || {})[k.id]; if ((s.kids || {})[k.id]) apply({ e: 'kid', id: k.id, state: s.kids[k.id], quiet: 1 }); } });
   step('trader', () => apply({ e: 'trader', on: s.traderDay, quiet: 1 }));
+  step('biomes', () => { for (const [id, n] of s.nodes || []) apply({ e: 'node', id, n }); apply({ e: 'wx', wx: s.wx || 'clear', evt: s.evt || null }); });
   bus.emit('phaseSync');
 }
 // after loading a save the host has to rebuild its private AI fields
