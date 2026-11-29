@@ -2,8 +2,8 @@
 import { THREE, Builder, cloneGLB, clipOf, tintModel, tex } from './gfx.js';
 import { Avatar } from './avatar.js';
 import { heldModel } from './items3d.js';
-import { C, ENEMIES, KIDS } from './config.js';
-import { G, bus, isHost, later } from './state.js';
+import { C, ENEMIES, KIDS, ANIMK } from './config.js';
+import { G, bus, isHost, later, diff } from './state.js';
 import { W, inPond } from './world.js';
 import * as phys from './phys.js';
 import { clamp, damp, angDiff, dist, TAU, lerp } from './util.js';
@@ -136,7 +136,7 @@ export function setEntHooks(h) { emit = h.emit; hurtPlayer = h.hurt; dropLoot = 
 export function spawnEnt(t, x, z, extra = {}) {
   const def = ENEMIES[t] || { hp: 100, speed: 12, r: 1.4 };
   const scale = 1 + Math.min(1.2, (G.day - 1) * 0.008);
-  const hp = def.immortal ? def.hp : Math.round(def.hp * (extra.hpMul || 1));
+  const hp = def.immortal ? def.hp : Math.round(def.hp * (extra.hpMul || 1) * (def.passive ? 1 : diff().hp));
   const e = { id: G.nextId++, t, x, z, ry: Math.random() * TAU, hp, maxHp: hp, st: ST.IDLE, home: { x, z }, think: Math.random(), atkT: 0, stun: 0, wanderT: 0, tgt: null, stuck: 0, ...extra };
   emit({ e: 'ent', d: packEnt(e) });
   Object.assign(G.ents.get(e.id), e);   // keep host-only fields on the live object
@@ -241,38 +241,95 @@ function kidAI(e, dt) {
   if (Math.hypot(e.x, e.z) < C.CAMP_R - 8) bus.emit('kidHome', e);
 }
 
+// The Stalker roams the forest at night. It only hunts a player it can SEE (cone of view, trees block it)
+// or hear right next to it. Walking players are slower than it, sprinting players are faster.
+export const STALK = { roam: 9, chase: 21, chaseMax: 24, sight: 62, sightLit: 105, fov: Math.cos(65 * Math.PI / 180), hear: 15, lose: 4.5 };
+function canSee(e, p) {
+  if (p.down || inLight(p.x, p.z)) return false;
+  const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
+  if (d < STALK.hear) return true;
+  const range = (p.lightOn ? STALK.sightLit : STALK.sight) * [0.8, 1, 1.15, 1.3][(G.cfg && G.cfg.diff) ?? 1];
+  if (d > range) return false;
+  if ((dx * Math.sin(e.ry) + dz * Math.cos(e.ry)) / (d || 1) < (e.mode === 'search' ? -0.2 : STALK.fov)) return false;
+  return phys.lineClear(e.x, 6, e.z, p.x, 3.5, p.z);
+}
+function roamTarget(e, players) {
+  const inner = safeR() + 30, outer = Math.max(inner + 30, W.fogR - 14);
+  // usually drift somewhere near a random player so the forest never feels empty, but keep it in the trees
+  const p = players.length && Math.random() < 0.65 ? players[Math.floor(Math.random() * players.length)] : null;
+  for (let i = 0; i < 10; i++) {
+    let x, z;
+    if (p) { const a = Math.random() * TAU, r = 40 + Math.random() * 90; x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; }
+    else { const a = Math.random() * TAU, r = inner + Math.random() * (outer - inner); x = Math.cos(a) * r; z = Math.sin(a) * r; }
+    const rr = Math.hypot(x, z); if (rr < inner || rr > outer) continue;
+    return { x, z };
+  }
+  const a = Math.random() * TAU; return { x: Math.cos(a) * (inner + 20), z: Math.sin(a) * (inner + 20) };
+}
 function stalkerAI(e, dt, players, def) {
-  const day = !G.night;
-  if (day) { // slink back into the fog
-    const a = Math.atan2(e.x, e.z); move(e, Math.sin(a) * (W.fogR + 20), Math.cos(a) * (W.fogR + 20), 44, dt, def.r); e.st = ST.RUN;
+  if (!G.night) { // slink back into the fog at dawn
+    const a = Math.atan2(e.x, e.z); move(e, Math.sin(a) * (W.fogR + 20), Math.cos(a) * (W.fogR + 20), 30, dt, def.r); e.st = ST.RUN;
     if (Math.hypot(e.x, e.z) > W.fogR - 8) emit({ e: 'entGone', id: e.id });
     return;
   }
-  e.resist = e.resist || 0; e.immune = (e.immune || 0) - dt;
-  // flashlights: a beam in the face stuns, then it backs off
+  e.resist = e.resist || 0; e.immune = (e.immune || 0) - dt; e.mode = e.mode || 'roam';
+  const hungry = !fireLit(), diffK = [0.88, 1, 1.07, 1.14][(G.cfg && G.cfg.diff) ?? 1];
+  const chase = Math.min(STALK.chaseMax, STALK.chase + G.day * 0.03) * diffK + (hungry ? 1.5 : 0);
+  // flashlight in its face: stunned, then it backs off
   if (e.immune <= 0 && e.fleeT <= 0) for (const p of players) {
     if (!p.lightOn) continue;
     const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz); if (d > (p.lightDist || 70) || d < 0.1) continue;
     const dot = (dx * Math.sin(p.ry) + dz * Math.cos(p.ry)) / d;
-    if (dot > Math.cos((p.lightAng || 0.42) + 0.08)) { const hungry = !fireLit(); e.stun = Math.max(0.7, (hungry ? 1.2 : 2.6) * Math.pow(0.86, e.resist)); e.resist++; e.fleeT = 5; e.fleeFrom = { x: p.x, z: p.z }; e.immune = e.stun + 7; emitState(e, ST.STUN); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); return; }
+    if (dot > Math.cos((p.lightAng || 0.42) + 0.08) && phys.lineClear(p.x, 3.5, p.z, e.x, 6, e.z)) {
+      e.stun = Math.max(0.8, (hungry ? 1.4 : 2.8) * Math.pow(0.86, e.resist)); e.resist++; e.fleeT = 4; e.fleeFrom = { x: p.x, z: p.z }; e.immune = e.stun + 6; e.mode = 'roam'; e.wp = null;
+      emitState(e, ST.STUN); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); return;
+    }
   }
-  if (e.fleeT > 0) { e.fleeT -= dt; const a = Math.atan2(e.x - e.fleeFrom.x, e.z - e.fleeFrom.z); move(e, e.x + Math.sin(a) * 30, e.z + Math.cos(a) * 30, def.speed * 0.9, dt, def.r); e.st = ST.RUN; return; }
-  if (e.windup > 0) { e.windup -= dt; e.st = ST.ATTACK; if (e.windup <= 0) { const tg = G.players.get(e.tgt); if (tg && !tg.down && dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 2 && !inLight(tg.x, tg.z)) hurtPlayer(tg.id, Math.min(50, def.dmg + G.day * 0.25), 'stalker', e.x, e.z); e.fleeT = 3.2; e.fleeFrom = { x: e.x + Math.sin(e.ry) * 5, z: e.z + Math.cos(e.ry) * 5 }; } return; }
-  const n = nearestPlayer(e, players, 1e9, (p) => !inLight(p.x, p.z));
-  const speed = Math.min(36, def.speed + G.day * 0.05) * (fireLit() ? 1 : 1.12);
-  if (n) {
-    e.tgt = n.p.id;
-    if (n.d > def.atkRange) { // never step into the light
-      const nx = e.x + (n.p.x - e.x) / n.d * 4, nz = e.z + (n.p.z - e.z) / n.d * 4;
-      if (inLight(nx, nz)) { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 6); }
-      else { move(e, n.p.x, n.p.z, n.d < 90 ? speed : speed * 0.75, dt, def.r); e.st = ST.RUN; }
-    } else if (e.atkT <= 0) { e.atkT = def.atkCd; e.windup = 0.45; e.animT = 0; emitState(e, ST.ATTACK); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); }
-  } else { // circle the firelight, watching
-    e.orbit = (e.orbit || Math.atan2(e.x, e.z)) + dt * 0.22 * (e.id % 2 ? 1 : -1);
-    const r = Math.max(safeR() + 14, 30); const tx = Math.sin(e.orbit) * r, tz = Math.cos(e.orbit) * r;
-    if (dist(e.x, e.z, tx, tz) > 3) { move(e, tx, tz, speed * 0.4, dt, def.r); e.st = ST.WALK; } else e.st = ST.IDLE;
+  if (e.fleeT > 0) { e.fleeT -= dt; const a = Math.atan2(e.x - e.fleeFrom.x, e.z - e.fleeFrom.z); move(e, e.x + Math.sin(a) * 30, e.z + Math.cos(a) * 30, chase, dt, def.r); e.st = ST.RUN; return; }
+  if (e.windup > 0) {
+    e.windup -= dt; e.st = ST.ATTACK;
+    if (e.windup <= 0) {
+      const tg = G.players.get(e.tgt), dmgK = diff().dmg;
+      if (tg && !tg.down && dist(e.x, e.z, tg.x, tg.z) < def.atkRange + 1.5 && !inLight(tg.x, tg.z)) hurtPlayer(tg.id, Math.min(60, (def.dmg + G.day * 0.25) * dmgK), 'stalker', e.x, e.z);
+      e.fleeT = 2.5; e.fleeFrom = { x: e.x + Math.sin(e.ry) * 5, z: e.z + Math.cos(e.ry) * 5 };
+    }
+    return;
   }
-  if (inLight(e.x, e.z)) { const a = Math.atan2(e.x, e.z); move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, speed, dt, def.r); e.st = ST.RUN; }
+  // who can it see right now?
+  e.think = (e.think || 0) - dt;
+  if (e.think <= 0) {
+    e.think = 0.25; let best = null, bd = 1e9;
+    for (const p of players) if (canSee(e, p)) { const d = dist(e.x, e.z, p.x, p.z); if (d < bd) { bd = d; best = p; } }
+    if (best) {
+      if (e.mode !== 'chase') { bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); }
+      e.mode = 'chase'; e.tgt = best.id; e.seenT = 0; e.lastX = best.x; e.lastZ = best.z;
+    } else if (e.mode === 'chase') { e.seenT = (e.seenT || 0) + 0.25; if (e.seenT > STALK.lose) { e.mode = 'search'; e.searchT = 7; } }
+  }
+  if (e.mode === 'chase') {
+    const tg = G.players.get(e.tgt);
+    if (!tg || tg.down || tg.gone || inLight(tg.x, tg.z)) { e.mode = 'search'; e.searchT = 5; }
+    else {
+      const seeing = e.seenT === 0, tx = seeing ? tg.x : e.lastX, tz = seeing ? tg.z : e.lastZ, d = dist(e.x, e.z, tx, tz);
+      if (seeing && d <= def.atkRange && e.atkT <= 0) { e.atkT = def.atkCd; e.windup = 0.5; e.animT = 0; emitState(e, ST.ATTACK); bus.emit('hostFx', { k: 'screech', x: e.x, z: e.z }); return; }
+      const nx = e.x + (tx - e.x) / (d || 1) * 4, nz = e.z + (tz - e.z) / (d || 1) * 4;
+      if (inLight(nx, nz)) { e.mode = 'search'; e.searchT = 4; }
+      else if (d > 1.5) { move(e, tx, tz, chase, dt, def.r); e.st = ST.RUN; }
+      else if (!seeing) { e.mode = 'search'; e.searchT = 7; }
+    }
+  }
+  if (e.mode === 'search') { // sniff around the last place it saw you
+    e.searchT -= dt;
+    if (!e.wp || dist(e.x, e.z, e.wp.x, e.wp.z) < 3 || e.stuck > 0.8) { const a = Math.random() * TAU, cx = e.lastX ?? e.x, cz = e.lastZ ?? e.z; e.wp = { x: cx + Math.cos(a) * 18, z: cz + Math.sin(a) * 18 }; }
+    move(e, e.wp.x, e.wp.z, STALK.roam * 1.4, dt, def.r); e.st = ST.WALK;
+    if (e.searchT <= 0) { e.mode = 'roam'; e.wp = null; }
+  }
+  if (e.mode === 'roam') {
+    e.pause = (e.pause || 0) - dt;
+    if (!e.wp || dist(e.x, e.z, e.wp.x, e.wp.z) < 4 || e.stuck > 1.2) { if (e.wp) e.pause = 1 + Math.random() * 3; e.wp = roamTarget(e, players); e.stuck = 0; }
+    if (e.pause > 0) { e.st = ST.IDLE; e.ry += Math.sin(G.t * 0.7 + e.id) * dt * 0.8; }   // stops and looks around
+    else { move(e, e.wp.x, e.wp.z, STALK.roam, dt, def.r); e.st = ST.WALK; }
+  }
+  if (inLight(e.x, e.z)) { const a = Math.atan2(e.x, e.z); move(e, e.x + Math.sin(a) * 20, e.z + Math.cos(a) * 20, chase, dt, def.r); e.st = ST.RUN; e.mode = 'roam'; e.wp = null; }
 }
 
 export function damageEnt(e, dmg, by, kx = 0, kz = 0) {
@@ -284,7 +341,7 @@ export function damageEnt(e, dmg, by, kx = 0, kz = 0) {
   if (e.hp <= 0) {
     e.hp = 0; e.st = ST.DEAD; emit({ e: 'entDie', id: e.id, by });
     dropLoot(e);
-  } else { e.kx = kx * 18; e.kz = kz * 18; e.stun = Math.max(e.stun, def.hp > 180 ? 0.15 : 0.35); e.windup = 0; e.atkT = Math.max(e.atkT, 0.7); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
+  } else { e.kx = kx * 18; e.kz = kz * 18; e.stun = Math.max(e.stun, def.hp > 180 ? 0.1 : 0.25); e.windup = 0; e.atkT = Math.max(e.atkT, 0.7); emit({ e: 'entHit', id: e.id, hp: e.hp }); }
 }
 
 // ------------------------------------------------------------------ population (host)
@@ -295,10 +352,11 @@ export function hostPopulation(dt) {
   const fr = W.fogR - 12, lvl = G.fire.level;
   const count = (t, pred) => { let n = 0; for (const e of G.ents.values()) if (e.t === t && e.st !== ST.DEAD && (!pred || pred(e))) n++; return n; };
   const wild = (e) => e.guard == null && !e.raid;
-  if (count('bunny') < 5 + lvl * 2) { const p = randRing(40, Math.min(fr, 260)); if (p) spawnEnt('bunny', p.x, p.z); }
-  if (fr > 125 && count('wolf', wild) < Math.min(4, lvl)) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }
-  if (fr > 275 && count('alpha', wild) < lvl - 2) { const p = randRing(265, fr); if (p) spawnEnt('alpha', p.x, p.z); }
-  if (fr > 390 && count('bear', wild) < lvl - 3) { const p = randRing(380, fr); if (p) spawnEnt('bear', p.x, p.z); }
+  const AK = ANIMK[G.cfg.animals ?? 1];
+  if (count('bunny') < (5 + lvl * 2) * AK) { const p = randRing(40, Math.min(fr, 260)); if (p) spawnEnt('bunny', p.x, p.z); }
+  if (fr > 125 && count('wolf', wild) < Math.min(4, lvl) * AK) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }
+  if (fr > 275 && count('alpha', wild) < (lvl - 2) * AK) { const p = randRing(265, fr); if (p) spawnEnt('alpha', p.x, p.z); }
+  if (fr > 390 && count('bear', wild) < (lvl - 3) * AK) { const p = randRing(380, fr); if (p) spawnEnt('bear', p.x, p.z); }
   // guards + camps appear once their part of the forest is revealed
   for (const cg of W.cages) if (!cg.spawned && Math.hypot(cg.x, cg.z) < W.fogR - 4) {
     cg.spawned = true;
@@ -330,7 +388,10 @@ export function spawnRaid() {
   return n;
 }
 export function spawnStalker() {
+  if (G.cfg && G.cfg.monster === 0) return;
   for (const e of G.ents.values()) if (e.t === 'stalker') return;
-  const a = Math.random() * TAU, r = Math.min(W.fogR - 8, 120);
-  spawnEnt('stalker', Math.cos(a) * r, Math.sin(a) * r, { fleeT: 0 });
+  const inner = safeR() + 40, outer = Math.max(inner + 20, W.fogR - 12);
+  let best = null;
+  for (let i = 0; i < 16; i++) { const a = Math.random() * TAU, r = inner + Math.random() * (outer - inner), x = Math.cos(a) * r, z = Math.sin(a) * r; let md = 1e9; for (const p of G.players.values()) md = Math.min(md, dist(x, z, p.x, p.z)); if (!best || md > best.md) best = { x, z, md }; if (md > 120) break; }
+  spawnEnt('stalker', best.x, best.z, { fleeT: 0, mode: 'roam' });
 }

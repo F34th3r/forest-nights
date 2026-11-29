@@ -1,6 +1,6 @@
 // Procedural forest: deterministic from a seed so every player builds the same world.
 import { THREE, mat, tex, vcMat, leafMat } from './gfx.js';
-import { C, KIDS } from './config.js';
+import { C, KIDS, TREEK } from './config.js';
 import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
 import * as P from './props.js';
@@ -31,7 +31,8 @@ function place(rng, rmin, rmax, cr, tries = 60, angle = null) {
 }
 export const loc = (s, lx, lz) => ({ x: s.x + lx * Math.cos(s.ry) + lz * Math.sin(s.ry), z: s.z - lx * Math.sin(s.ry) + lz * Math.cos(s.ry) });
 
-export function generate(seed) {
+export function generate(seed, cfg = {}) {
+  const treeK = TREEK[cfg.trees ?? 1];
   const rng = mulberry32(seed);
   Object.assign(W, { seed, trees: [], clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], stronghold: null });
   W.chunks = new Map();
@@ -87,7 +88,7 @@ export function generate(seed) {
     const dens = fbm(x * 0.012 + 40, z * 0.012 - 13, seed, 3);
     const keep = rng();
     if (r > C.MAP_R - 6 || r < C.CAMP_R + 4) continue;
-    if (keep > 0.3 + dens * 0.9) continue;
+    if (keep > (0.3 + dens * 0.9) * treeK) continue;
     if (tooClose(x, z, 2.5)) continue;
     const big = rng() < 0.08 && r > 120;
     W.trees.push({ i: W.trees.length, x, z, r, type: big ? 2 : (rng() < 0.55 ? 0 : 1), s: big ? 1.55 + rng() * 0.25 : 0.82 + rng() * 0.36, ry: rng() * TAU, alive: true, hp: big ? 195 : 65, big });

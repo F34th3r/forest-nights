@@ -1,11 +1,11 @@
 // Shared game state. G is the replicated world state (the host owns it), Me is the local player's own state.
-import { C } from './config.js';
+import { C, DIFFS } from './config.js';
 
 export const G = {};
 export const Me = {};
 export function resetState(seed, role = 'solo') {
   Object.assign(G, {
-    role, seed, myId: G.myId || 'p' + Math.random().toString(36).slice(2, 8), started: false,
+    role, seed, myId: G.myId || 'p' + Math.random().toString(36).slice(2, 8), started: false, cfg: G.cfg || { diff: 1, trees: 1, animals: 1, loot: 1, monster: 1, raids: 1, hunger: 2, mode: 0, dayLen: 1 },
     day: 1, t: 0, night: false, nights: 0, skipNight: false,
     fire: { level: 1, xp: 0, fuel: 55 },
     bench: { tier: 1, wood: 0, scrap: 0, gems: 0, fgems: 0 },
@@ -15,7 +15,7 @@ export function resetState(seed, role = 'solo') {
     nextId: 1, over: false, won: false, traderDay: false, pot: [], strongholdClear: false, campsCleared: {},
   });
   Object.assign(Me, {
-    hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,
+    hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], bag: [], stack: {}, coins: 0, sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,
     cls: Me.cls || 'camper', skin: Me.skin || 'a', name: Me.name || 'Camper', diamonds: Me.diamonds || 0,
     useCd: 0, reloadT: 0, placing: null, healT: 0, invuln: 0, dmgFlash: 0, stats: { chopped: 0, kills: 0 },
   });
@@ -42,3 +42,6 @@ export function saveProfile(extra = {}) { try { const old = JSON.parse(localStor
 const timers = [];
 export function later(sec, fn) { timers.push({ t: sec, fn }); }
 export function tickTimers(dt) { for (let i = timers.length - 1; i >= 0; i--) { const tm = timers[i]; tm.t -= dt; if (tm.t <= 0) { timers.splice(i, 1); try { tm.fn(); } catch (e) { console.error(e); } } } }
+
+export const diff = () => DIFFS[G.cfg && G.cfg.diff != null ? G.cfg.diff : 1];
+export const endless = () => !!(G.cfg && G.cfg.mode === 1);

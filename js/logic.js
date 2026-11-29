@@ -1,7 +1,7 @@
 // Game rules. The host runs handle() for every player action and emits events; every peer applies events.
 import { THREE, Builder, tex, leafMat } from './gfx.js';
-import { C, ITEMS, RECIPES, BENCH_UP, ENEMIES, CHESTS, TRADES, KIDS, CLASSES, BEDS } from './config.js';
-import { G, Me, bus, toast, isHost, kidsSaved, bedCount, daysPerNight, saveProfile, later } from './state.js';
+import { C, ITEMS, RECIPES, BENCH_UP, ENEMIES, CHESTS, TRADES, KIDS, CLASSES, BEDS, LOOTK } from './config.js';
+import { G, Me, bus, toast, isHost, kidsSaved, bedCount, daysPerNight, saveProfile, later, diff, endless } from './state.js';
 import { W, setTree, setFog, fallingTree, loc, addStatic } from './world.js';
 import * as phys from './phys.js';
 import * as PR from './props.js';
@@ -256,7 +256,9 @@ export function hostTick(dt) {
   hostUpdateEnts(dt); hostPopulation(dt);
   // --- everyone down?
   let alive = 0, total = 0; for (const p of G.players.values()) { if (p.gone) continue; total++; if (!p.down) alive++; }
-  if (total && !alive) { overT += dt; if (overT > 12) { overT = 0; emit({ e: 'over' }); } } else overT = 0;
+  if (total && !alive) { overT += dt; if (overT > 12) { overT = 0;
+    if (endless()) { for (const p of G.players.values()) if (p.down && !p.gone) emit({ e: 'revive', pid: p.id, hp: 60, camp: 1 }); emit({ e: 'msg', text: 'Everyone fell... you wake up by the fire. The camp lives on.', cls: 'bad' }); }
+    else emit({ e: 'over' }); } } else overT = 0;
   saveT += dt; if (saveT > 45) { saveT = 0; bus.emit('autosave'); }
 }
 function startNight() {
@@ -269,7 +271,7 @@ function startDay(fromNight, skipped) {
   if (fromNight && !skipped) G.nights++;
   const day = fromNight ? G.day + daysPerNight() : G.day;
   emit({ e: 'phase', night: false, day, nights: G.nights, t: 0, skipped });
-  G.warned = false; G.raidTonight = G.nights >= 2 && (G.nights + 1) % 3 === 0;
+  G.warned = false; G.raidTonight = G.cfg.raids !== 0 && G.nights >= 2 && (G.nights + 1) % 3 === 0;
   // growth & production
   const grow = []; for (const [i, n] of G.deadTrees) if (G.nights - n >= 3) grow.push(i); if (grow.length) emit({ e: 'treeGrow', list: grow });
   const bb = []; for (const [id, n] of G.bushes) if (G.nights - n >= 2) bb.push(id); if (bb.length) emit({ e: 'bushes', list: bb });
@@ -284,7 +286,7 @@ function startDay(fromNight, skipped) {
   // fallen players get back up at dawn
   for (const p of G.players.values()) if (p.down && !p.gone) emit({ e: 'revive', pid: p.id, hp: G.built.respawn_capsule ? 100 : 50, camp: 1 });
   // milestones
-  if (fromNight) { const before = day - daysPerNight(); for (const m of [10, 25, 50, 75]) if (before < m && day >= m) emit({ e: 'gems', n: m >= 50 ? 5 : 3 }); if (before < C.GOAL_DAY && day >= C.GOAL_DAY) { emit({ e: 'gems', n: 20 }); emit({ e: 'win' }); } }
+  if (fromNight) { const before = day - daysPerNight(); for (const m of [10, 25, 50, 75]) if (before < m && day >= m) emit({ e: 'gems', n: m >= 50 ? 5 : 3 }); if (before < C.GOAL_DAY && day >= C.GOAL_DAY && !endless()) { emit({ e: 'gems', n: 20 }); emit({ e: 'win' }); } }
   bus.emit('autosave');
 }
 
@@ -293,7 +295,7 @@ export function initLogic(sc) {
   scene = sc;
   setEntHooks({
     emit,
-    hurt(pid, dmg, kind, sx, sz) { emit({ e: 'hurt', pid, dmg, kind, sx, sz }); },
+    hurt(pid, dmg, kind, sx, sz) { emit({ e: 'hurt', pid, dmg: kind === 'stalker' ? dmg : Math.round(dmg * diff().dmg * 10) / 10, kind, sx, sz }); },
     loot(e) {
       const def = ENEMIES[e.t], drops = []; for (const [t, ch] of def.drops || []) if (rnd() < ch) drops.push(t);
       if (def.human && rnd() < 0.05) drops.push('diamond');
@@ -329,7 +331,7 @@ export function populateNewWorld() {
   const c0 = W.chests[0]; if (c0) { /* id 0 always contains a flashlight */ }
   const scrapPool = [['bolt', 30], ['sheet_metal', 22], ['broken_fan', 12], ['old_radio', 10], ['tyre', 10], ['metal_chair', 6], ['microwave', 5], ['washer', 3], ['engine', 2]];
   for (const cb of W.cabins) {
-    const n = 3 + Math.floor(rng() * 3);
+    const n = Math.round((3 + Math.floor(rng() * 3)) * LOOTK[G.cfg.loot ?? 1]);
     for (let i = 0; i < n; i++) { const q = loc(cb, (rng() - 0.5) * 16, (rng() - 0.5) * 12); put(rng() < 0.3 ? 'chair' : weighted(rng, scrapPool), q.x, q.z); }
     if (rng() < 0.7) { const q = loc(cb, 7, 4); put(rng() < 0.5 ? 'canister' : 'coal', q.x, q.z); }
     if (rng() < 0.35) { const q = loc(cb, 3, -5); put(weighted(rng, [['bandage', 5], ['ammo_revolver', 4], ['cake', 2], ['carrot', 3]]), q.x, q.z); }
@@ -349,7 +351,7 @@ export function populateNewWorld() {
   for (const s of W.towers) { put(rng() < 0.5 ? 'ammo_rifle' : 'ammo_revolver', s.x + 3, s.z - 2); put('bandage', s.x - 3, s.z + 2); }
   for (const s of W.wells) { put('coal', s.x + 5, s.z + 2); if (rng() < 0.5) put('bolt', s.x - 5, s.z - 3); }
   // loose things in the woods
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0, nLoose = Math.round(150 * LOOTK[G.cfg.loot ?? 1]); i < nLoose; i++) {
     const a = rng() * TAU, r = 36 + Math.pow(rng(), 0.7) * (C.MAP_R - 60), x = Math.cos(a) * r, z = Math.sin(a) * r;
     put(weighted(rng, [['coal', 20], ['bolt', 16], ['sheet_metal', 10], ['sapling', 8], ['carrot', 10], ['berry', 6], ['canister', 5], ['chair', 5], ['broken_fan', 5], ['tyre', 4], ['oil', r > 300 ? 3 : 0.3], ['apple', 6], ['pumpkin', 3], ['bandage', 2]]), x, z);
   }
@@ -361,7 +363,7 @@ export function populateNewWorld() {
 // ============================================================================ snapshots (join + save)
 export function makeSnap() {
   return {
-    seed: G.seed, day: G.day, t: G.t, night: G.night, nights: G.nights, fire: G.fire, bench: G.bench, unlocked: G.unlocked, kids: G.kids, kidFound: G.kidFound, traderDay: G.traderDay, pot: G.pot, nextId: G.nextId, strongholdClear: G.strongholdClear, skipNight: G.skipNight,
+    cfg: G.cfg, seed: G.seed, day: G.day, t: G.t, night: G.night, nights: G.nights, fire: G.fire, bench: G.bench, unlocked: G.unlocked, kids: G.kids, kidFound: G.kidFound, traderDay: G.traderDay, pot: G.pot, nextId: G.nextId, strongholdClear: G.strongholdClear, skipNight: G.skipNight,
     items: [...G.items.values()].map((i) => ({ id: i.id, t: i.t, x: i.x, z: i.z, ry: i.ry, cookT: i.cookT })),
     builds: [...G.builds.values()].map((b) => ({ id: b.id, t: b.t, x: b.x, z: b.z, ry: b.ry, grown: b.grown })),
     ents: [...G.ents.values()].filter((e) => e.st !== ST.DEAD).map(packEnt),

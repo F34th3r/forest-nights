@@ -12,6 +12,7 @@ import * as inv from './inv.js';
 import { act, canPay, stations } from './logic.js';
 import { W, mapShade } from './world.js';
 import { netInfo, inviteLink } from './net.js';
+import { SETTINGS, defaultCfg, listWorlds, deleteWorld, exportWorld, importWorldFile, ago } from './worlds.js';
 import { sfx, vol, setVol } from './audio.js';
 import { ST } from './ents.js';
 
@@ -69,6 +70,7 @@ function renderHotbar() {
     s.innerHTML = `<span class="num">${i + 1}</span><img src="${whiteIcons[id]}" alt="${d.name}" draggable="false">`;
     if (d.kind === 'sack') s.innerHTML += `<span class="cnt">${Me.sack.length}/${inv.sackCap()}</span>`;
     if (d.kind === 'gun') s.innerHTML += `<span class="cnt">${Me.mag[id] || 0}</span>`;
+    if (inv.stackable(id) && (Me.stack[id] || 1) > 1) s.innerHTML += `<span class="cnt">${Me.stack[id]}</span>`;
     const pick = (e) => { e.preventDefault(); e.stopPropagation(); inv.selectSlot(i); };
     s.addEventListener('touchstart', pick, { passive: false }); s.addEventListener('mousedown', pick);
     hb.appendChild(s);
@@ -85,13 +87,41 @@ function renderHotbar() {
   const use = $('tUse'); use.textContent = !hd ? 'Use' : hd.kind === 'gun' ? 'Shoot' : hd.kind === 'throw' ? 'Throw' : hd.kind === 'light' ? 'Light' : hd.kind === 'heal' ? 'Heal' : hd.kind === 'food' ? 'Eat' : hd.kind === 'sack' ? 'Sack' : hd.kind === 'armor' ? 'Armor' : 'Swing';
   $('placeBar').classList.toggle('hidden', !Me.placing); if (Me.placing) $('placeName').textContent = (RECIPES.find((r) => r.id === Me.placing.id) || {}).name || '';
 }
-bus.on('inv', renderHotbar);
+bus.on('inv', () => { renderHotbar(); renderInv(); });
+
+// ------------------------------------------------------------------ inventory screen
+let invSel = null;   // {where, i}
+function renderInv() {
+  if (!open.has('invPanel')) return;
+  $('invCoins').textContent = (Me.coins || 0) + ' coins';
+  const grid = (elId, list, where, max) => {
+    const g = $(elId); g.innerHTML = '';
+    for (let i = 0; i < max; i++) {
+      const id = list[i], s = el('div', 'islot' + (id ? '' : ' empty') + (invSel && invSel.where === where && invSel.i === i ? ' sel' : '') + (where === 'hot' && i === Me.sel && id ? ' held' : ''));
+      if (id) s.innerHTML = `<img src="${icons[id]}" draggable="false">` + (inv.stackable(id) && (Me.stack[id] || 1) > 1 ? `<b>${Me.stack[id]}</b>` : ITEMS[id].kind === 'gun' ? `<b>${Me.mag[id] || 0}</b>` : '');
+      s.onclick = () => {
+        if (invSel && !(invSel.where === where && invSel.i === i)) { inv.moveSlot(invSel, { where, i }); invSel = null; }
+        else if (id) { invSel = invSel ? null : { where, i }; sfx('ui', 0.4); }
+        renderInv();
+      };
+      g.appendChild(s);
+    }
+  };
+  grid('invHot', Me.hotbar, 'hot', inv.HOT_MAX); grid('invBag', Me.bag, 'bag', inv.BAG_MAX);
+  const sk = $('invSack'); sk.innerHTML = ''; $('invSackLbl').textContent = `Sack (${Me.sack.length}/${inv.sackCap()}) - tap to drop`;
+  Me.sack.forEach((t) => { const s = el('div', 'islot', `<img src="${icons[t]}" draggable="false">`); s.onclick = () => { inv.dropFromSack(t); renderInv(); }; sk.appendChild(s); });
+  const sel = invSel && (invSel.where === 'hot' ? Me.hotbar : Me.bag)[invSel.i];
+  $('invInfoText').textContent = sel ? `${ITEMS[sel].name}${inv.stackable(sel) ? ' ×' + (Me.stack[sel] || 1) : ''}: tap another slot to move it there.` : 'Tap an item, then tap another slot to move it. Items in the backpack stay with you but are not in the hotbar.';
+  $('invDrop').disabled = !sel;
+}
+export function toggleInv() { if (open.has('invPanel')) hide('invPanel'); else { invSel = null; show('invPanel'); renderInv(); } }
+
 
 // ------------------------------------------------------------------ per-frame HUD
 const v3 = new THREE.Vector3(); let promptKey = '', lastDay = -1, lastClock = '';
 export function updateHUD(dt) {
   const set = (id, frac, show) => { const b = $(id); b.classList.toggle('hidden', !show); if (show) b.firstElementChild.style.width = clamp(frac, 0, 1) * 100 + '%'; };
-  set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / C.HP, Me.hp < C.HP - 0.5); set('barStamina', P.stamina / C.STAMINA, P.stamina < C.STAMINA - 1);
+  set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / C.HP, Me.hp < C.HP - 0.5); 
   const hd = inv.heldDef(); set('barBattery', Me.battery, !!(hd && hd.kind === 'light'));
   $('vignette').style.opacity = clamp(Me.dmgFlash * 0.9 + (Me.hp < 30 ? (30 - Me.hp) / 60 : 0), 0, 1);
   if (G.day !== lastDay) { lastDay = G.day; $('dayLabel').textContent = 'Day ' + G.day; }
@@ -125,6 +155,9 @@ export function updateHUD(dt) {
     const ta = $('tAct'); ta.classList.toggle('hidden', !best || !!Me.placing); if (best) ta.textContent = best.acts[0].label.replace(/\s*\(.*\)/, '');
   }
   const pi = pr.querySelector('button i'); if (pi) pi.style.width = prog && best && prog.key === best.key ? clamp(prog.t / prog.dur, 0, 1) * 100 + '%' : '0';
+  { const ring = $('holdRing'), pg = inv.getProgress(); if (pg && pg.at) { v3.set(pg.at.x, pg.at.y, pg.at.z).project(camera); ring.classList.remove('hidden'); ring.style.left = (v3.x * 0.5 + 0.5) * innerWidth + 'px'; ring.style.top = (-v3.y * 0.5 + 0.5) * innerHeight + 'px'; const k = clamp(pg.t / pg.dur, 0, 1); $('holdArc').style.strokeDashoffset = (264 * (1 - k)).toFixed(1); $('holdText').textContent = Math.max(0, pg.dur - pg.t).toFixed(1) + 's';
+      if (pg.key[0] === 'c') { const c = W.chests[+pg.key.slice(1)]; if (c && c.mesh) { c.mesh.rotation.z = Math.sin(performance.now() * 0.045) * 0.035 * k; c.mesh.position.y = Math.abs(Math.sin(performance.now() * 0.03)) * 0.15 * k; } } }
+    else ring.classList.add('hidden'); }
   $('downed').classList.toggle('hidden', !Me.down || G.over);
   if (Me.down) { const left = inv.freeReviveLeft(), txt = left > 0 ? `Next free revive in ${Math.floor(Math.ceil(left / 60e3) / 60)}h ${Math.ceil(left / 60e3) % 60}m` : `1 free revive every ${C.FREE_REVIVE_HOURS} hours`; $('btnFreeRevive').classList.toggle('hidden', left > 0); $('freeReviveInfo').textContent = txt; $('btnOverRevive').classList.toggle('hidden', left > 0); }
   $('crosshair').classList.toggle('hidden', !(P.firstPerson || input.mouseLock));
@@ -222,7 +255,8 @@ export function openPause() {
 export function initUI(h) {
   const tap = (id, fn) => { const e = $(id); const f = (ev) => { ev.preventDefault(); ev.stopPropagation(); fn(ev); }; e.addEventListener('touchstart', f, { passive: false }); e.addEventListener('mousedown', f); };
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => hide(b.dataset.close); });
-  tap('btnMenu', () => openPause()); tap('btnBag', () => { const i = Me.hotbar.findIndex((x) => ITEMS[x].kind === 'sack'); if (i >= 0) inv.selectSlot(i); });
+  tap('btnMenu', () => openPause()); tap('btnBag', () => toggleInv());
+  $('invSort').onclick = () => { inv.sortInv(); invSel = null; renderInv(); }; $('invDrop').onclick = () => { if (invSel) { inv.dropInv(invSel.where, invSel.i); invSel = null; renderInv(); } };
   tap('btnMap', toggleMap); $('mapClose').onclick = () => hide('mapPanel');
   $('btnHelp').onclick = () => { hide('pausePanel'); show('helpPanel'); }; $('btnHelp2').onclick = () => { $('helpPanel').style.zIndex = 30; show('helpPanel'); };
   $('btnCredits').onclick = () => { $('creditsPanel').style.zIndex = 30; show('creditsPanel'); };
@@ -272,13 +306,52 @@ export function initMenu(h) {
   renderClasses(); bus.on('gems', renderClasses);
   const status = (t) => { $('menuStatus').textContent = t; };
   const name = () => { if (!Me.name) { Me.name = 'Camper' + Math.floor(Math.random() * 90 + 10); nm.value = Me.name; saveProfile(); } };
-  $('btnSolo').onclick = () => { name(); h.solo(); };
-  $('btnHost').onclick = () => { name(); status('Opening your camp...'); h.host().catch((e) => status('Could not host: ' + (e.message || e.type || e))); };
+  // ---- new world
+  const form = { ...defaultCfg() };
+  const drawSettings = () => {
+    const box = $('wSettings'); box.innerHTML = '';
+    for (const k in SETTINGS) {
+      const row = el('div', 'row'); row.appendChild(el('label', '', SETTINGS[k].label));
+      const seg = el('div', 'seg');
+      SETTINGS[k].opts.forEach((o, i) => { const b = el('button', form[k] === i ? 'on' : '', o); b.onclick = () => { form[k] = i; drawSettings(); sfx('ui', 0.4); }; seg.appendChild(b); });
+      row.appendChild(seg); box.appendChild(row);
+    }
+    $('wModeInfo').textContent = form.mode === 1 ? 'Endless Camp: there is no Day 99 ending and you can never lose. If everyone falls you all wake up by the fire. The world is saved on every player\'s device, so you can come back to it hours or days later.' : 'Classic: survive to Day 99. If everyone is down at the same time the run ends (free revives still work).';
+  };
+  $('btnNew').onclick = () => { name(); drawSettings(); $('wStatus').textContent = ''; show('newPanel'); };
+  $('wCreate').onclick = async () => {
+    const b = $('wCreate'); if (b.disabled) return; b.disabled = true; $('wStatus').textContent = form.online ? 'Opening your camp...' : '';
+    try { await h.create({ ...form, name: ($('wName').value.trim() || 'My Camp').slice(0, 24), seedText: $('wSeed').value.trim() }); }
+    catch (e) { $('wStatus').textContent = e.message || String(e); } finally { b.disabled = false; }
+  };
+  // ---- my worlds
+  const drawWorlds = () => {
+    const list = $('worldList'); list.innerHTML = ''; const all = listWorlds();
+    if (!all.length) list.appendChild(el('p', 'sub', 'No saved worlds yet. Create one with "New world" or join a friend.'));
+    for (const w of all) {
+      const row = el('div', 'wrow', `<div class="grow"><b>${esc(w.name)}</b><small><span class="tag ${w.mode === 1 ? 'end' : ''}">${w.mode === 1 ? 'Endless' : 'Classic'}</span><span class="tag ${w.online ? 'on' : ''}">${w.online ? 'Friends · ' + (w.code || '') : 'Solo'}</span>Day ${w.day} · ${ago(w.updated)}${w.guest ? ' · copy from a friend' : ''}</small></div>`);
+      const pl = el('button', 'btn green', 'Play'), ex = el('button', 'btn', 'Export'), del = el('button', 'btn red', 'Delete');
+      pl.onclick = async () => { pl.disabled = true; status('Opening ' + w.name + '...'); try { hide('worldsPanel'); await h.play(w.id); } catch (e) { status(e.message || String(e)); } pl.disabled = false; };
+      ex.onclick = () => exportWorld(w.id, input.touch);
+      del.onclick = () => { if (del.dataset.sure) { deleteWorld(w.id); drawWorlds(); refreshWorlds(); } else { del.dataset.sure = 1; del.textContent = 'Sure?'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 2500); } };
+      row.append(pl, ex, del); list.appendChild(row);
+    }
+  };
+  $('btnWorlds').onclick = () => { drawWorlds(); show('worldsPanel'); };
+  $('wImport').onclick = () => $('wFile').click();
+  $('wFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const w = await importWorldFile(f); toast(`Imported "${w.cfg.name}" (Day ${w.snap.day})`, 'good'); drawWorlds(); refreshWorlds(); } catch (err) { toast(err.message || 'Import failed', 'bad'); } };
   $('btnJoin').onclick = () => { name(); const code = $('codeInput').value.trim().toUpperCase(); if (code.length < 4) { status('Type the room code your friend gave you.'); return; } status('Looking for camp ' + code + '...'); h.join(code).catch((e) => status(e.message || 'Could not join')); };
-  $('btnContinue').onclick = () => { name(); status('Opening your camp...'); h.cont(); };
+  $('btnContinue').onclick = () => { name(); status('Opening your camp...'); h.cont().catch((e) => status(e.message || String(e))); };
+  $('btnExport').onclick = () => h.exportCurrent();
   const j = new URLSearchParams(location.search).get('join'); if (j) { $('codeInput').value = j.toUpperCase().slice(0, 6); status('Invite code filled in. Pick your camper and press Join.'); }
 }
 export function showMenu(v) { $('menu').classList.toggle('hidden', !v); $('hud').classList.toggle('hidden', v); document.body.classList.toggle('ingame', !v); input.locked = v; }
-export function setContinue(day) { $('btnContinue').classList.toggle('hidden', !day); if (day) $('contDay').textContent = day; }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export function refreshWorlds() {
+  const all = listWorlds(); let last = null; try { last = localStorage.getItem('emberwood.last'); } catch (e) { /* ignore */ }
+  const w = all.find((x) => x.id === last) || all[0];
+  $('btnContinue').classList.toggle('hidden', !w); if (w) $('contName').textContent = `${w.name} (Day ${w.day})`;
+  $('worldCount').textContent = all.length ? `(${all.length})` : '';
+}
 export function setLoad(frac, text) { $('loadFill').style.width = Math.round(frac * 100) + '%'; if (text) $('loadText').textContent = text; }
 export function hideLoading() { const l = $('loading'); l.style.opacity = 0; setTimeout(() => l.classList.add('hidden'), 520); }

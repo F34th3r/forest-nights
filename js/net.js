@@ -15,7 +15,7 @@ function newPeer(id) {
     const p = new Peer(id, { debug: 1 });
     const to = setTimeout(() => rej(new Error('Could not reach the matchmaking server')), 15000);
     p.on('open', () => { clearTimeout(to); res(p); });
-    p.on('error', (e) => { clearTimeout(to); rej(e); bus.emit('netError', e); });
+    p.on('error', (e) => { clearTimeout(to); rej(e); if (e && e.type !== 'unavailable-id') bus.emit('netError', e); });
     p.on('disconnected', () => { try { p.reconnect(); } catch (e) { /* ignore */ } });
   });
 }
@@ -34,7 +34,7 @@ export async function hostGame(code) {
         if (conns.size >= 5) { c.send({ k: 'full' }); return; }
         c.pid = m.id; conns.set(m.id, c);
         const p = addPlayer({ id: m.id, name: m.name, skin: m.skin, cls: m.cls, x: 4, z: 14 });
-        c.send({ k: 'welcome', seed: G.seed, snap: makeSnap(), players: [...G.players.values()].filter((q) => q.id !== m.id).map(pinfo) });
+        c.send({ k: 'welcome', seed: G.seed, snap: JSON.parse(JSON.stringify(makeSnap())), players: [...G.players.values()].filter((q) => q.id !== m.id).map(pinfo) });
         for (const o of conns.values()) if (o !== c && o.open) o.send({ k: 'join', p: pinfo(p) });
         toast(`${p.name} joined the camp`, 'good'); netInfo.players = G.players.size; bus.emit('playersChanged');
       } else if (m.k === 'act') { if (c.pid) handle(c.pid, m.a); }
@@ -66,11 +66,12 @@ export function joinGame(code, onWelcome) {
     const to = setTimeout(() => rej(new Error('No camp found with that code')), 14000);
     c.on('open', () => { c.send({ k: 'hello', id: G.myId, name: Me.name, skin: Me.skin, cls: Me.cls }); });
     c.on('data', (m) => {
-      if (m.k === 'welcome') { clearTimeout(to); hostConn = c; netInfo.code = code; netInfo.connected = true; net.send = (a) => { if (c.open) c.send({ k: 'act', a }); }; onWelcome(m); res(); }
+      if (m.k === 'welcome') { clearTimeout(to); hostConn = c; G.lastSnap = m.snap; netInfo.code = code; netInfo.connected = true; net.send = (a) => { if (c.open) c.send({ k: 'act', a }); }; onWelcome(m); res(); }
       else if (m.k === 'full') { clearTimeout(to); rej(new Error('That camp is full')); }
       else if (m.k === 'ev') apply(m.ev);
       else if (m.k === 'S') recvState(m);
       else if (m.k === 'I') reconcile(m, c);
+      else if (m.k === 'W') { G.lastSnap = m.snap; bus.emit('worldCopy'); }
       else if (m.k === 'join') { addPlayer(m.p); toast(`${m.p.name} joined the camp`, 'good'); bus.emit('playersChanged'); }
       else if (m.k === 'leave') { const p = G.players.get(m.id); if (p) toast(`${p.name} left`, 'bad'); removePlayer(m.id); bus.emit('playersChanged'); }
     });
@@ -102,7 +103,7 @@ function recvState(m) {
 }
 
 // ---------------------------------------------------------------- periodic sync
-let tPos = 0, tState = 0, tList = 0, lastSwing = null;
+let tPos = 0, tState = 0, tList = 0, tCopy = performance.now(), lastSwing = null;
 bus.on('mySwing', (kind, dur) => { lastSwing = { w: kind, wd: dur }; });
 export function netTick(dt, P) {
   if (!netInfo.connected) return;
@@ -111,6 +112,7 @@ export function netTick(dt, P) {
     tPos += dt;
     if (tPos > 1 / 15 || lastSwing) { tPos = 0; hostConn.send({ k: 'P', ...packMe(me) }); }
   } else if (G.role === 'host' && conns.size) {
+    if (performance.now() - tCopy > 45000) { tCopy = performance.now(); const m = { k: 'W', snap: JSON.parse(JSON.stringify(makeSnap())) }; for (const c of conns.values()) if (c.open) c.send(m); }
     if (performance.now() - tList > 2000) { tList = performance.now(); const m = { k: 'I', i: [...G.items.keys()], b: [...G.builds.keys()] }; for (const c of conns.values()) if (c.open) c.send(m); }
     tState += dt;
     if (tState > 0.1 || lastSwing) {

@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#101418">
 <link rel="icon" href="assets/img/icon.png">
 <link rel="apple-touch-icon" href="assets/img/icon.png">
-<link rel="stylesheet" href="style.cb485edde9.css">
+<link rel="stylesheet" href="style.aa22014c9d.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -42,6 +42,7 @@
   <div id="splash"></div>
   <div id="toasts"></div>
   <div id="prompt" class="hidden"></div>
+  <div id="holdRing" class="hidden"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="bg"/><circle cx="50" cy="50" r="42" class="fg" id="holdArc"/></svg><span id="holdText"></span></div>
   <div id="ammo" class="hidden"></div>
   <div id="sackStrip" class="hidden"></div>
   <div id="hotbar"></div>
@@ -72,6 +73,15 @@
   </div>
 </div>
 
+<div id="invPanel" class="overlay hidden">
+  <div class="panel wide inv">
+    <div class="panelHead"><h2>Inventory</h2><span id="invCoins" class="coins"></span><button id="invSort" class="btn">Sort</button><button class="xbtn small" data-close="invPanel">X</button></div>
+    <div class="invLbl">Hotbar</div><div id="invHot" class="invGrid"></div>
+    <div class="invLbl">Backpack</div><div id="invBag" class="invGrid"></div>
+    <div class="invLbl" id="invSackLbl">Sack</div><div id="invSack" class="invGrid sack"></div>
+    <div id="invInfo"><span id="invInfoText">Tap an item, then tap another slot to move it.</span><button id="invDrop" class="btn red">Drop</button></div>
+  </div>
+</div>
 <div id="tradePanel" class="overlay hidden">
   <div class="panel"><div class="panelHead"><h2>Pelt Trader</h2><button class="xbtn small" data-close="tradePanel">X</button></div><p class="sub">He swaps pelts from your sack for gear. Back again in a few days.</p><div id="tradeList"></div></div>
 </div>
@@ -84,7 +94,7 @@
     <div class="row"><label>Sound</label><input type="range" id="volSfx" min="0" max="100" value="80"></div>
     <div class="row"><label>Music</label><input type="range" id="volMusic" min="0" max="100" value="45"></div>
     <div class="row"><label>Camera speed</label><input type="range" id="camSens" min="40" max="200" value="100"></div>
-    <div class="btnRow"><button class="btn" id="btnHelp">How to play</button><button class="btn red" id="btnLeave">Leave game</button></div>
+    <div class="btnRow"><button class="btn" id="btnHelp">How to play</button><button class="btn" id="btnExport">Export world</button><button class="btn red" id="btnLeave">Save &amp; leave</button></div>
   </div>
 </div>
 
@@ -97,7 +107,7 @@
     <p><b>Night:</b> something hunts in the dark. It will not step into the firelight, and a flashlight in its face makes it back off.</p>
     <p><b>Food:</b> hunt bunnies and wolves, cook the meat next to the fire, grow carrots, pick berries.</p>
     <p><b>Beds and kids:</b> every bed you build and every kid you bring home adds +1 day per night.</p>
-    <p class="keys"><b>Keyboard:</b> WASD move · Space jump · Shift sprint · hold right mouse to look · wheel zoom · click use tool · E interact · Q drop · 1-9 hotbar · M map · F flashlight</p>
+    <p class="keys"><b>Keyboard:</b> WASD move · Space jump · Shift sprint · hold right mouse to look · wheel zoom · click use tool · E interact · Q drop · 1-9 hotbar · I or Tab inventory · M map · F flashlight</p>
   </div></div>
 </div>
 
@@ -117,20 +127,35 @@
       <div class="card" id="cardClass"><h3>Class <span id="menuGems"><span class="gemIcon"></span><b>0</b></span></h3><div id="classList"></div></div>
       <div class="card" id="cardPlay">
         <h3>Play</h3>
-        <button class="btn big green" id="btnHost">Host a camp</button>
+        <button class="btn big green hidden" id="btnContinue">Continue <span id="contName"></span></button>
+        <button class="btn big" id="btnNew">New world</button>
+        <button class="btn big" id="btnWorlds">My worlds <span id="worldCount"></span></button>
         <div class="joinRow"><input id="codeInput" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn big" id="btnJoin">Join</button></div>
-        <button class="btn big" id="btnSolo">Play alone</button>
-        <button class="btn big hidden" id="btnContinue">Continue (Day <span id="contDay">1</span>)</button>
         <div id="menuStatus"></div>
         <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnCredits">Credits</button><span class="link" id="verLabel" style="text-decoration:none"></span></div>
       </div>
     </div>
   </div>
 </div>
+<div id="newPanel" class="overlay hidden overMenu"><div class="panel wide">
+  <div class="panelHead"><h2>New world</h2><button class="xbtn small" data-close="newPanel">X</button></div>
+  <div class="row"><label>Name</label><input id="wName" maxlength="24" value="My Camp" autocomplete="off" spellcheck="false" class="txt"></div>
+  <div id="wSettings"></div>
+  <div class="row"><label>Seed</label><input id="wSeed" maxlength="20" placeholder="random" autocomplete="off" spellcheck="false" class="txt"></div>
+  <p class="sub" id="wModeInfo"></p>
+  <div class="btnRow"><button class="btn green big" id="wCreate">Create world</button></div>
+  <div id="wStatus" class="sub" style="text-align:center;color:#ffcf7a"></div>
+</div></div>
+<div id="worldsPanel" class="overlay hidden overMenu"><div class="panel wide">
+  <div class="panelHead"><h2>My worlds</h2><button class="btn" id="wImport">Import</button><button class="xbtn small" data-close="worldsPanel">X</button></div>
+  <input type="file" id="wFile" accept=".json,application/json" class="hidden">
+  <div id="worldList"></div>
+  <p class="sub">Worlds with friends are saved on everyone's device. Whoever opens one first hosts it with the same code, so you can always come back to it.</p>
+</div></div>
 <div id="creditsPanel" class="overlay hidden"><div class="panel wide"><div class="panelHead"><h2>Credits</h2><button class="xbtn small" data-close="creditsPanel">X</button></div><div class="help" id="creditsText"></div></div></div>
 <div id="loading"><div id="loadBox"><div class="l1">EMBERWOOD</div><div id="loadTrack"><i id="loadFill"></i></div><div id="loadText">Lighting the fire...</div></div></div>
 <div id="rotate"><div>Turn your phone sideways</div></div>
 <script src="lib/peerjs.min.js?v=1.5.5"></script>
-<script type="module" src="app.bfd197f125.js"></script>
+<script type="module" src="app.a688ca84f0.js"></script>
 </body>
 </html>

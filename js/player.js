@@ -48,8 +48,7 @@ export function updatePlayer(dt, st) {
   const wl = Math.hypot(wx, wz); if (wl > 1e-5) { wx /= wl; wz /= wl; }
 
   const wantSprint = (input.sprintKey || P.sprintToggle) && mag > 0.1 && !down;
-  if (wantSprint && P.stamina > 0 && !(P.exhausted)) { P.sprinting = true; P.stamina = Math.max(0, P.stamina - C.STAMINA_DRAIN * dt); if (P.stamina <= 0) { P.exhausted = true; P.sprintToggle = false; } }
-  else { P.sprinting = false; P.stamina = Math.min(C.STAMINA, P.stamina + C.STAMINA_REGEN * dt * (mag > 0.1 ? 0.6 : 1)); if (P.stamina > 25) P.exhausted = false; }
+  P.sprinting = wantSprint;   // unlimited sprint
   if (P.boostT > 0) P.boostT -= dt;
   const top = (P.sprinting ? C.SPRINT : C.WALK) * mag * P.speedMul * P.slow * (P.boostT > 0 ? 1.8 : 1);
   const tx = wx * top, tz = wz * top;

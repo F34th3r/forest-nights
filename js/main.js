@@ -1,7 +1,8 @@
 // Boot, main loop, environment, effects and game flow.
 import { THREE, makeTextures, loadGLB, tex, Builder, leafFade } from './gfx.js';
-import { C, ITEMS, KIDS, SKINS, GAME_TITLE, VERSION } from './config.js';
-import { G, Me, bus, toast, resetState, loadProfile, saveProfile, isHost, daysPerNight, kidsSaved, bedCount, later, tickTimers } from './state.js';
+import { C, ITEMS, KIDS, SKINS, GAME_TITLE, VERSION, applyCfg } from './config.js';
+import { listWorlds, loadWorld, loadMorning, saveWorld, defaultCfg, newId, exportWorld, migrateOld } from './worlds.js';
+import { G, Me, bus, toast, resetState, loadProfile, saveProfile, isHost, daysPerNight, kidsSaved, bedCount, later, tickTimers, endless } from './state.js';
 import { input, initInput, pollInput, endFrame } from './input.js';
 import { P, initPlayer, resetPlayer, updatePlayer, updateCamera } from './player.js';
 import { W, generate, buildWorld, updateWorld, setFogColor, setFog, setTree } from './world.js';
@@ -17,7 +18,6 @@ import { $, clamp, lerp, damp, isTouch, dist } from './util.js';
 
 const canvas = $('c');
 let renderer, scene, camera, hemi, sun, clock = new THREE.Clock(), time = 0, quality = 'med', viewDist = 330, nightK = 0, menuMode = true, worldSeed = 0;
-const SAVE = 'emberwood.save.v2', MORNING = 'emberwood.morning.v2';
 const DAY = { bg: new THREE.Color(0xc5cad1), hemiSky: new THREE.Color(0xffffff), hemiGnd: new THREE.Color(0xa9c7a2), sun: new THREE.Color(0xfff3de) };
 const DUSK = { bg: new THREE.Color(0xd49a78) };
 const NIGHT = { bg: new THREE.Color(0x0e0c22), hemiSky: new THREE.Color(0x6570c8), hemiGnd: new THREE.Color(0x1c2c40), sun: new THREE.Color(0x8fa3ff) };
@@ -117,66 +117,99 @@ function wireFx() {
   bus.on('phaseSync', () => { nightK = G.night ? 1 : 0; music(G.night ? 'music_night' : 'music_day'); });
 }
 
-// ------------------------------------------------------------------ save / load
-function myInv() { return { hotbar: Me.hotbar, sack: Me.sack, ammo: Me.ammo, mag: Me.mag, hp: Me.hp, hunger: Me.hunger, sel: Me.sel, battery: Me.battery, x: P.pos.x, z: P.pos.z }; }
+// ------------------------------------------------------------------ save / load (saved worlds, see worlds.js)
+function myInv() { return { hotbar: Me.hotbar, bag: Me.bag, stack: Me.stack, coins: Me.coins, sack: Me.sack, ammo: Me.ammo, mag: Me.mag, hp: Me.hp, hunger: Me.hunger, sel: Me.sel, battery: Me.battery, x: P.pos.x, z: P.pos.z, cls: Me.cls }; }
 function saveGame(morning) {
-  if (!G.started || G.over) return;
-  try {
-    if (isHost()) { const s = JSON.stringify({ v: 1, snap: makeSnap(), me: myInv(), code: netInfo.code, cls: Me.cls }); localStorage.setItem(SAVE, s); if (morning) localStorage.setItem(MORNING, s); }
-    else localStorage.setItem('emberwood.inv.' + G.seed, JSON.stringify(myInv()));
-  } catch (e) { /* storage full or blocked */ }
+  if (!G.started || !G.cfg || !G.cfg.id) return;
+  if (G.over && !endless()) return;
+  const snap = isHost() ? makeSnap() : G.lastSnap; if (!snap) return;
+  const w = { id: G.cfg.id, cfg: { ...G.cfg, code: G.cfg.code || netInfo.code || undefined }, snap: JSON.parse(JSON.stringify(snap)), me: myInv(), guest: !isHost() };
+  w.snap.cfg = w.cfg;
+  saveWorld(w, morning && isHost());
 }
-function readSave(key = SAVE) { try { const s = JSON.parse(localStorage.getItem(key) || 'null'); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
-function restoreInv(m) { if (!m) return false; Object.assign(Me, { hotbar: m.hotbar.filter((h) => ITEMS[h]), sack: m.sack.filter((h) => ITEMS[h]), ammo: m.ammo || {}, mag: m.mag || {}, hp: Math.max(20, m.hp), hunger: Math.max(30, m.hunger), sel: m.sel || 0, battery: m.battery ?? 1 }); if (!Me.hotbar.length) inv.startKit(); bus.emit('inv'); return true; }
+function restoreInv(m) { if (!m || !m.hotbar) return false; Object.assign(Me, { hotbar: m.hotbar.filter((h) => ITEMS[h]), bag: (m.bag || []).filter((h) => ITEMS[h]), stack: m.stack || {}, coins: m.coins || 0, sack: m.sack.filter((h) => ITEMS[h]), ammo: m.ammo || {}, mag: m.mag || {}, hp: Math.max(20, m.hp), hunger: Math.max(30, m.hunger), sel: m.sel || 0, battery: m.battery ?? 1 }); if (!Me.hotbar.length) inv.startKit();
+  { const seen = {}, out = []; for (const h of Me.hotbar) { if (inv.stackable(h)) { if (seen[h]) { Me.stack[h] = (Me.stack[h] || 1) + 1; continue; } seen[h] = 1; if (!Me.stack[h]) Me.stack[h] = 1; } out.push(h); } Me.hotbar = out.slice(0, inv.HOT_MAX); Me.bag = [...out.slice(inv.HOT_MAX), ...Me.bag]; }
+  bus.emit('inv'); return true; }
 
 // ------------------------------------------------------------------ world + game flow
-function buildScene(seed) {
-  worldSeed = seed; scene.clear(); fx.length = 0; addLights();
-  generate(seed); buildWorld(scene); initEnts(scene); initPlayers(scene); buildCamp();
+let worldKey = '';
+function buildScene(cfg) {
+  worldSeed = cfg.seed; worldKey = cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1); scene.clear(); fx.length = 0; addLights();
+  generate(cfg.seed, cfg); buildWorld(scene); initEnts(scene); initPlayers(scene); buildCamp();
 }
-function enterGame(role, seed) {
-  resetState(seed, role);
-  if (worldSeed !== seed) buildScene(seed); else { /* the menu world is already this seed */ }
+function enterGame(role, cfg) {
+  resetState(cfg.seed, role); G.cfg = cfg; applyCfg(cfg);
+  if (worldKey !== cfg.seed + '|' + (cfg.trees ?? 1) + '|' + (cfg.gen || 1)) buildScene(cfg);
   clearPlayers();
   const me = addPlayer({ id: G.myId, name: Me.name, skin: Me.skin, cls: Me.cls, x: 6, z: 14 }, true);
   resetPlayer(6, 14); setFog(C.FOG_R[1], true);
-  menuMode = false; G.started = true; ui.showMenu(false); nightK = 0;
+  menuMode = false; G.started = true; ui.showMenu(false); ui.hideAll(); nightK = 0;
   music('music_day'); loop('fire', 0); loop('day_amb', 0); loop('night_amb', 0);
+  try { localStorage.setItem('emberwood.last', cfg.id); } catch (e) { /* ignore */ }
   return me;
 }
 function hints() {
-  const steps = [[4, 'Chop trees with your axe to get Logs.'], [14, 'Tap Logs to put them in your sack, then feed the campfire.'], [30, 'Feeding the fire levels it up and pushes the fog back.'], [50, 'Drop Logs and scrap into the Grinder, then craft at the bench.'], [80, 'When night falls, stay close to the fire.']];
+  const steps = [[4, 'Chop trees with your axe to get Logs.'], [14, 'Tap Logs to put them in your sack, then feed the campfire.'], [30, 'Feeding the fire levels it up and pushes the fog back.'], [50, 'Drop Logs and scrap into the Grinder, then craft at the bench.'], [80, 'At night stay inside the light ring. Out in the woods, sprint if it spots you.']];
   steps.forEach(([t, s]) => later(t, () => { if (G.started && G.day === 1 && !G.over) toast(s); }));
 }
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { type: 'timeout' })), ms))]);
+async function openRoom(code) {   // host this world's code; tells us if a friend already hosts it
+  try { await withTimeout(hostGame(code), 9000); return 'host'; }
+  catch (e) { closeNet(); return e && e.type === 'unavailable-id' ? 'taken' : 'offline'; }
+}
 const handlers = {
-  solo() { enterGame('solo', worldSeed); populateNewWorld(); inv.startKit(); apply({ e: 'phase', night: false, day: 1, nights: 0, t: 0, first: 1 }); ui.splash('Day 1', 'keep the fire alive'); hints(); later(1, () => saveGame(true)); },
-  async host() { const code = makeCode(); await hostGame(code); enterGame('host', worldSeed); populateNewWorld(); inv.startKit(); apply({ e: 'phase', night: false, day: 1, nights: 0, t: 0, first: 1 }); ui.splash('Day 1', 'room code ' + code); showRoom(); hints(); later(1, () => saveGame(true)); setTimeout(() => toast('Open the menu (top left) to copy your invite link.', 'gold'), 2500); },
+  async create(form) {
+    const cfg = { ...defaultCfg(), ...form, id: newId() };
+    cfg.seed = form.seedText ? [...form.seedText].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) >>> 0 : (Math.random() * 1e9) | 0;
+    delete cfg.seedText;
+    let role = 'solo';
+    if (cfg.online) { cfg.code = makeCode(); const r = await openRoom(cfg.code); if (r !== 'host') throw new Error('Could not reach the multiplayer server. Try again, or pick Solo.'); role = 'host'; }
+    enterGame(role, cfg); populateNewWorld(); inv.startKit();
+    apply({ e: 'phase', night: false, day: 1, nights: 0, t: 0, first: 1 });
+    ui.splash('Day 1', cfg.online ? 'room code ' + cfg.code : (cfg.mode === 1 ? 'endless camp' : 'keep the fire alive'));
+    if (role === 'host') { showRoom(); setTimeout(() => toast('Open the menu (top left) to copy your invite link.', 'gold'), 2500); }
+    hints(); later(1, () => saveGame(true));
+  },
+  async play(id, opts = {}) {
+    const w = opts.morning ? loadMorning(id) || loadWorld(id) : loadWorld(id); if (!w) throw new Error('World not found');
+    const cfg = { ...defaultCfg(), ...w.cfg, id: w.id }; if (!cfg.seed) cfg.seed = w.snap.seed;
+    Me.cls = (w.me && w.me.cls) || Me.cls;
+    let role = 'solo';
+    if (cfg.online && cfg.code) {
+      const r = await openRoom(cfg.code);
+      if (r === 'host') role = 'host';
+      else if (r === 'taken') { try { await handlers.join(cfg.code); return; } catch (e) { /* the code is still reserved from a moment ago: play offline */ toast('Could not open the room right now, playing offline. Try again in a minute to invite friends.', 'bad'); } }
+      else toast('No internet connection to the room server: playing offline.', 'bad');
+    }
+    enterGame(role, cfg); w.snap.cfg = cfg; loadSnap(w.snap); rehostEnts();
+    if (!restoreInv(w.me)) inv.startKit();
+    if (w.me && w.me.x != null && !opts.morning) resetPlayer(w.me.x, w.me.z);
+    ui.splash('Day ' + G.day, role === 'host' ? 'room code ' + cfg.code : 'welcome back'); if (role === 'host') showRoom();
+    if (w.guest && role !== 'client') toast('You are hosting your copy of this world. Your friend can join with the same code.', 'gold');
+    later(1, () => saveGame(false));
+  },
   async join(code) {
     resetState(0, 'client');
     await joinGame(code, (m) => {
-      const me = enterGame('client', m.seed); G.role = 'client';
+      const cfg = { ...defaultCfg(), ...(m.snap.cfg || {}), seed: m.snap.seed || m.seed }; if (!cfg.id) cfg.id = 'w' + code + cfg.seed;
+      enterGame('client', cfg); G.role = 'client'; G.lastSnap = m.snap;
       for (const p of m.players) addPlayer(p);
       loadSnap(m.snap);
-      let saved = null; try { saved = JSON.parse(localStorage.getItem('emberwood.inv.' + m.seed) || 'null'); } catch (e) { /* none */ }
+      const mine = loadWorld(cfg.id); let saved = mine && mine.me;
+      if (!saved) { try { saved = JSON.parse(localStorage.getItem('emberwood.inv.' + cfg.seed) || 'null'); } catch (e) { /* none */ } }
       if (!restoreInv(saved)) inv.startKit();
       ui.splash('Day ' + G.day, 'joined the camp'); showRoom();
+      later(1, () => saveGame(false));
     });
   },
-  async cont(auto) {
-    const s = readSave(auto ? MORNING : SAVE); if (!s) return;
-    Me.cls = s.cls || Me.cls;
-    let code = '';
-    const want = s.code || makeCode();
-    try { await Promise.race([hostGame(want), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]); code = want; } catch (e) { code = ''; closeNet(); }
-    enterGame(code ? 'host' : 'solo', s.snap.seed); loadSnap(s.snap); rehostEnts(); restoreInv(s.me);
-    if (s.me && s.me.x != null && !auto) resetPlayer(s.me.x, s.me.z);
-    ui.splash('Day ' + G.day, code ? 'room code ' + code : 'welcome back'); if (code) showRoom();
-  },
+  cont() { const id = (() => { try { return localStorage.getItem('emberwood.last'); } catch (e) { return null; } })(); const l = listWorlds(); const w = l.find((x) => x.id === id) || l[0]; if (w) return handlers.play(w.id); },
   leave() { saveGame(false); closeNet(); location.href = location.pathname; },
-  retry() { try { sessionStorage.setItem('emberwood.retry', '1'); } catch (e) { /* ignore */ } closeNet(); location.href = location.pathname; },
+  retry() { try { sessionStorage.setItem('emberwood.retry', G.cfg.id); } catch (e) { /* ignore */ } closeNet(); location.href = location.pathname; },
+  exportCurrent() { saveGame(false); exportWorld(G.cfg.id, isTouch()); },
   setQuality: (q) => applyQuality(q),
   skinChanged() {},
 };
+bus.on('worldCopy', () => saveGame(false));
 function showRoom() { const c = $('roomChip'); c.classList.remove('hidden'); c.textContent = netInfo.code; }
 bus.on('playersChanged', () => { if (netInfo.code) $('roomChip').textContent = `${netInfo.code} · ${G.players.size}`; });
 
@@ -185,6 +218,7 @@ function keys() {
   const pr = input.pressed;
   if (pr.has('Escape')) { if (ui.anyPanel()) ui.hideAll(); else ui.openPause(); }
   if (pr.has('KeyM')) ui.toggleMap();
+  if (pr.has('KeyI') || pr.has('Tab')) { ui.toggleInv(); return; }
   if (input.locked) return;
   for (let i = 1; i <= 9; i++) if (pr.has('Digit' + i)) inv.selectSlot(i - 1);
   if (pr.has('Digit0')) inv.selectSlot(9);
@@ -193,7 +227,7 @@ function keys() {
   if (pr.has('KeyE')) inv.doAct(0);
   if (pr.has('KeyR')) { const b = inv.getBest(); if (b && b.acts[1]) inv.doAct(1); else inv.reload(); }
   if (pr.has('KeyF')) { const i = Me.hotbar.findIndex((h) => ITEMS[h].kind === 'light'); if (i >= 0) { if (Me.sel !== i) inv.selectSlot(i); inv.usePrimary(true); } }
-  if (pr.has('KeyB') || pr.has('Tab')) { if (dist(P.pos.x, P.pos.z, -15, -13) < 16) bus.emit('openCraft'); }
+  if (pr.has('KeyB')) { if (dist(P.pos.x, P.pos.z, -15, -13) < 16) bus.emit('openCraft'); }
 }
 function sim(dt) {
     keys();
@@ -269,8 +303,9 @@ async function boot() {
   initLogic(scene); inv.initInv(scene); initInput($('touch')); wireFx();
   ui.initUI(handlers); ui.initMenu(handlers);
   resetState((Math.random() * 1e9) | 0, 'solo');
-  buildScene(G.seed);
-  const s = readSave(); ui.setContinue(s ? s.snap.day : 0);
+  migrateOld();
+  buildScene({ seed: G.seed, trees: 1, gen: 2 });
+  ui.refreshWorlds();
   ui.setLoad(1, 'Ready'); ui.showMenu(true); music('music_menu');
   frame();
   setTimeout(() => ui.hideLoading(), 150);
@@ -285,11 +320,11 @@ async function boot() {
     } catch (e) { /* offline */ }
   };
   if (!new URLSearchParams(location.search).get('mock')) { checkUpdate(); setInterval(checkUpdate, 180000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); }); }
-  let retry = false; try { retry = sessionStorage.getItem('emberwood.retry') === '1'; sessionStorage.removeItem('emberwood.retry'); } catch (e) { /* ignore */ }
-  if (retry && readSave(MORNING)) handlers.cont(true);
+  let retry = null; try { retry = sessionStorage.getItem('emberwood.retry'); sessionStorage.removeItem('emberwood.retry'); } catch (e) { /* ignore */ }
+  if (retry && loadWorld(retry)) handlers.play(retry, { morning: true }).catch((e) => toast(e.message, 'bad'));
   addEventListener('beforeunload', () => saveGame(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
-  window.__game = { G, Me, P, W, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
+  window.__game = { G, Me, P, W, worlds: { listWorlds, loadWorld }, handlers, act, emit, apply, inv, ui, bus, setTree, input, setFog, C, info: () => ({ ...renderer.info.render, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, q: quality }), advance(sec) { const n = Math.round(sec / 0.05); for (let i = 0; i < n; i++) sim(0.05); } };
   window.DONE = true;
 }
 boot().catch((e) => { console.error(e); $('loadText').textContent = 'Something went wrong while loading: ' + e.message; });

@@ -1,14 +1,14 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.2.2';
+export const VERSION = '1.3.0';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {
   // --- humanoid (default Roblox values) ---
-  WALK: 16, SPRINT: 26, JUMP_POWER: 50, GRAVITY: 196.2,
+  WALK: 16, SPRINT: 27, JUMP_POWER: 50, GRAVITY: 196.2,
   // --- time ---
   DAY_LEN: 180, NIGHT_LEN: 90, GOAL_DAY: 99,
   // --- player ---
-  HP: 100, HUNGER: 200, HUNGER_DRAIN: 0.33, STARVE_DPS: 1.5, REGEN: 2.2, FREE_REVIVE_HOURS: 5,
+  HP: 100, HUNGER: 200, HUNGER_DRAIN: 0.33, STARVE_DPS: 1.5, REGEN: 1.6, FREE_REVIVE_HOURS: 5,
   STAMINA: 100, STAMINA_DRAIN: 14, STAMINA_REGEN: 22,
   REACH: 13, MELEE_ARC: 1.1,
   // --- world ---
@@ -20,6 +20,20 @@ export const C = {
   FIRE_SAFE: [0, 34, 40, 46, 52, 58, 66],         // safe (lit) radius per level
   CAMP_R: 46,
 };
+
+// world settings -> numbers (index = setting value)
+export const DIFFS = [
+  { name: 'Easy', hp: 0.8, dmg: 0.7, hunger: 0.75 },
+  { name: 'Normal', hp: 1, dmg: 1, hunger: 1 },
+  { name: 'Hard', hp: 1.25, dmg: 1.3, hunger: 1.15 },
+  { name: 'Nightmare', hp: 1.55, dmg: 1.6, hunger: 1.3 },
+];
+export const TREEK = [0.5, 0.75, 0.95, 1.0];          // index 3 = the old v1 forest (keeps old worlds identical)
+export const ANIMK = [0.6, 1, 1.5];
+export const LOOTK = [0.6, 1, 1.5];
+export const HUNGERK = [0, 0.55, 1];
+const BASE_DAY = 180, BASE_NIGHT = 90;
+export function applyCfg(cfg) { const k = [0.65, 1, 1.5][cfg.dayLen ?? 1]; C.DAY_LEN = Math.round(BASE_DAY * k); C.NIGHT_LEN = Math.round(BASE_NIGHT * k); }
 
 // kind: tool | melee | gun | sack | light | armor | heal | food | fuel | scrap | pelt | ammo | misc | throw
 // hot: true -> lives in the hotbar; otherwise it is a loose world item that goes into the sack
@@ -139,21 +153,21 @@ export const BEDS = ['old_bed', 'bed', 'good_bed', 'giant_bed'];
 
 export const ENEMIES = {
   bunny:     { name: 'Bunny', hp: 20, dmg: 0, speed: 14, flee: 20, r: 1.2, drops: [['morsel', 1], ['bunny_foot', 0.4]], passive: 1 },
-  wolf:      { name: 'Wolf', hp: 48, dmg: 9, speed: 18.5, aggro: 60, atkCd: 2.0, wind: 0.55, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['wolf_pelt', 0.4]] },
-  alpha:     { name: 'Alpha Wolf', hp: 90, dmg: 14, speed: 20.5, aggro: 75, atkCd: 1.9, wind: 0.55, atkRange: 8.5, r: 3.0, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.4]] },
-  bear:      { name: 'Bear', hp: 200, dmg: 24, speed: 20, aggro: 70, atkCd: 2.2, wind: 0.7, atkRange: 8.5, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.45]] },
-  cultist:   { name: 'Cultist', hp: 50, dmg: 8, speed: 14, aggro: 100, atkCd: 1.6, wind: 0.5, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2]] },
-  crossbow_cultist: { name: 'Crossbow Cultist', hp: 45, dmg: 9, speed: 12.5, aggro: 120, atkCd: 3.2, wind: 0.8, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05]] },
-  juggernaut: { name: 'Juggernaut Cultist', hp: 260, dmg: 24, speed: 10.5, aggro: 100, atkCd: 2.4, wind: 0.75, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08]] },
-  stalker:   { name: 'The Stalker', hp: 1e9, dmg: 26, speed: 31, aggro: 150, atkCd: 2.6, atkRange: 8, r: 2.2, immortal: 1 },
+  wolf:      { name: 'Wolf', hp: 62, dmg: 13, speed: 20, aggro: 65, atkCd: 1.7, wind: 0.45, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['wolf_pelt', 0.4]] },
+  alpha:     { name: 'Alpha Wolf', hp: 110, dmg: 18, speed: 22, aggro: 80, atkCd: 1.6, wind: 0.45, atkRange: 8.5, r: 3.0, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.4]] },
+  bear:      { name: 'Bear', hp: 250, dmg: 30, speed: 22, aggro: 75, atkCd: 2.0, wind: 0.6, atkRange: 8.5, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.45]] },
+  cultist:   { name: 'Cultist', hp: 60, dmg: 11, speed: 14.5, aggro: 100, atkCd: 1.4, wind: 0.42, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2]] },
+  crossbow_cultist: { name: 'Crossbow Cultist', hp: 55, dmg: 12, speed: 13, aggro: 120, atkCd: 2.8, wind: 0.7, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05]] },
+  juggernaut: { name: 'Juggernaut Cultist', hp: 330, dmg: 30, speed: 11, aggro: 100, atkCd: 2.2, wind: 0.65, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08]] },
+  stalker:   { name: 'The Stalker', hp: 1e9, dmg: 30, speed: 21, aggro: 150, atkCd: 2.4, atkRange: 7.5, r: 2.2, immortal: 1 },
 };
 
 // chest loot: [item, weight]
 export const CHESTS = {
-  common: { name: 'Chest', n: [2, 3], hold: 0.8, loot: [['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
-  good:   { name: 'Good Chest', n: [3, 4], hold: 1.2, loot: [['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
-  gold:   { name: 'Gold Chest', n: [3, 5], hold: 1.8, loot: [['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
-  ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 2.5, loot: [['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
+  common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
+  good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
+  gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
+  ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 9, loot: [['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
 };
 
 // pelt trader deals: give n x pelt, get item
