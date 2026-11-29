@@ -1,5 +1,7 @@
 // Boot, main loop, environment, effects and game flow.
-import { THREE, makeTextures, loadGLB, tex, Builder, leafFade } from './gfx.js';
+import { THREE, makeTextures, loadGLB, tex, Builder, leafFade, vcMat, vcMatFlat, leafMat } from './gfx.js';
+import { U, makeSky, patchFireLight } from './shaders.js';
+import { safeR } from './ents.js';
 import { C, ITEMS, KIDS, SKINS, GAME_TITLE, VERSION, applyCfg } from './config.js';
 import { listWorlds, loadWorld, loadMorning, saveWorld, defaultCfg, newId, exportWorld, migrateOld } from './worlds.js';
 import { G, Me, bus, toast, resetState, loadProfile, saveProfile, isHost, daysPerNight, kidsSaved, bedCount, later, tickTimers, endless } from './state.js';
@@ -20,7 +22,9 @@ const canvas = $('c');
 let renderer, scene, camera, hemi, sun, clock = new THREE.Clock(), time = 0, quality = 'med', viewDist = 330, nightK = 0, menuMode = true, worldSeed = 0;
 const DAY = { bg: new THREE.Color(0xc5cad1), hemiSky: new THREE.Color(0xffffff), hemiGnd: new THREE.Color(0xa9c7a2), sun: new THREE.Color(0xfff3de) };
 const DUSK = { bg: new THREE.Color(0xd49a78) };
-const NIGHT = { bg: new THREE.Color(0x0e0c22), hemiSky: new THREE.Color(0x6570c8), hemiGnd: new THREE.Color(0x1c2c40), sun: new THREE.Color(0x8fa3ff) };
+const SKYTOP = new THREE.Color();
+DAY.top = new THREE.Color(0x98a3b0);
+const NIGHT = { top: new THREE.Color(0x0b0920), bg: new THREE.Color(0x231c46), hemiSky: new THREE.Color(0x6570c8), hemiGnd: new THREE.Color(0x1c2c40), sun: new THREE.Color(0x8fa3ff) };
 const tmpC = new THREE.Color();
 
 // ------------------------------------------------------------------ renderer / env
@@ -32,7 +36,9 @@ function setupRenderer() {
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200)); resize();
 }
+let sky;
 function addLights() {
+  sky = makeSky(); scene.add(sky);
   hemi = new THREE.HemisphereLight(0xffffff, 0xa9c7a2, 2.5); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff3de, 1.5); sun.castShadow = true; scene.add(sun, sun.target);
   const s = sun.shadow; s.camera.left = -95; s.camera.right = 95; s.camera.top = 95; s.camera.bottom = -95; s.camera.near = 10; s.camera.far = 420; s.bias = -0.0006; s.normalBias = 0.6;
@@ -51,6 +57,9 @@ function updateEnv(dt) {
   const dusk = !G.night && !menuMode ? clamp((G.t - (C.DAY_LEN - 28)) / 22, 0, 1) : 0, k = nightK;
   tmpC.copy(DAY.bg).lerp(DUSK.bg, dusk * 0.75).lerp(NIGHT.bg, k);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC); setFogColor(tmpC);
+  SKYTOP.copy(DAY.top).lerp(NIGHT.top, k); sky.userData.set(SKYTOP, tmpC); sky.position.copy(camera.position);
+  U.uNight.value = k; U.uTime.value = time;
+  const fireOn = G.started && G.fire && G.fire.fuel > 0; U.uFireR.value = menuMode ? C.FIRE_SAFE[2] : (fireOn ? safeR() : 0.01); U.uFireK.value = menuMode ? 1 : clamp(G.fire.fuel / 25, 0, 1); U.uRing.value = (menuMode || fireOn) ? 1 : 0;
   scene.fog.near = lerp(70, 22, k); scene.fog.far = Math.min(viewDist + 60, lerp(400, 205, k));
   hemi.color.copy(DAY.hemiSky).lerp(NIGHT.hemiSky, k); hemi.groundColor.copy(DAY.hemiGnd).lerp(NIGHT.hemiGnd, k); hemi.intensity = lerp(2.5, 0.62, k) * (1 - dusk * 0.18);
   sun.color.copy(DAY.sun).lerp(tmpC.set(0xffb070), dusk * 0.8).lerp(NIGHT.sun, k); sun.intensity = lerp(1.5, 0.3, k);
@@ -293,7 +302,7 @@ async function boot() {
   $('volSfx').value = vol.sfx * 100; $('volMusic').value = vol.music * 100; $('camSens').value = (input.sens || 1) * 100;
   quality = prof.quality || (isTouch() ? 'med' : 'high');
   ui.setLoad(0.05, 'Sharpening the axe...');
-  makeTextures(); setupRenderer(); initAudio(); setVol();
+  makeTextures(); setupRenderer(); patchFireLight(vcMat); patchFireLight(vcMatFlat); patchFireLight(leafMat); initAudio(); setVol();
   const models = [['wolf', 'wolf'], ['bear', 'bear-base'], ['stalker', 'beak-priest-base'], ['chest', 'chest'], ['carrot', 'carrot'], ['apple', 'apple'], ['pumpkin', 'pumpkin'], ['cake', 'cake'], ...'abcefjkmnopqr'.split('').map((s) => ['blocky_' + s, 'blocky_' + s])];
   let done = 0;
   await Promise.all([...models.map(([n, f]) => loadGLB(n, `assets/models/${f}.glb`).then(() => { done++; ui.setLoad(0.05 + 0.75 * done / models.length, 'Gathering firewood...'); })), document.fonts ? Promise.all([document.fonts.load("20px 'Gochi Hand'"), document.fonts.load("20px 'Patrick Hand'"), document.fonts.load('800 20px Nunito')]).catch(() => {}) : null]);

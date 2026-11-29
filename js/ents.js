@@ -61,9 +61,12 @@ function makeVis(e) {
     case 'alpha': return glbVis('wolf', 2.0, CANIDS, (m) => { m.color.multiplyScalar(0.42); });
     case 'bear': return glbVis('bear', 4.3, { idle: 'Idle', walk: 'Walk', run: 'Run' });
     case 'stalker': {
-      const v = glbVis('stalker', 5.6, { idle: 'Idle', walk: 'Walk', run: 'Run' }, (m) => { m.color.multiplyScalar(0.62); });
-      const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff3020, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-      eye.scale.set(2.6, 2.6, 1); eye.position.set(0, 9.6, 1.0); v.root.add(eye); v.eye = eye;
+      const v = glbVis('stalker', 5.6, { idle: 'Idle', walk: 'Walk', run: 'Run' }, (m) => { m.color.multiplyScalar(0.38); m.color.lerp(new THREE.Color(0x1a1420), 0.35); });
+      if (v.model) v.model.scale.set(5.0, 6.6, 5.0);                       // taller, thinner silhouette
+      const em = new THREE.SpriteMaterial({ map: tex.glow, color: 0xff2a10, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const eyes = new THREE.Group(); for (const x of [-0.42, 0.42]) { const e = new THREE.Sprite(em); e.scale.set(1.3, 1.3, 1); e.position.set(x, 0, 0); eyes.add(e); }
+      eyes.position.set(0, 11.2, 1.25); v.root.add(eyes); v.eye = { material: em };
+      const mist = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0x0b0a10, transparent: true, opacity: 0.5, depthWrite: false, fog: true })); m.scale.set(6, 3, 1); m.position.set(Math.cos(i) * 1.8, 0.8, Math.sin(i) * 1.8); mist.add(m); } v.root.add(mist); v.mist = mist;
       return v;
     }
     case 'bunny': return bunnyVis();
@@ -111,7 +114,8 @@ export function updateEntVisuals(dt, cam) {
         v.model.rotation.z = st === ST.STUN ? Math.sin(e.animT * 40) * 0.08 : 0;
         if (st === ST.DEAD && !v.acts.die) { v.model.rotation.z = Math.min(1.5, e.deadT * 4); }
       }
-      if (v.eye) v.eye.material.opacity = st === ST.STUN ? 0.25 : 0.9;
+      if (v.eye) v.eye.material.opacity = st === ST.STUN ? 0.15 : (st === ST.RUN || st === ST.ATTACK ? 1 : 0.75);
+      if (v.mist) { const t = performance.now() * 0.001; v.mist.children.forEach((m, i) => { m.position.y = 0.8 + Math.sin(t * 1.3 + i) * 0.4; m.material.opacity = 0.35 + 0.15 * Math.sin(t * 0.9 + i * 2); }); }
     } else if (v.av) {
       const moving = st === ST.WALK || st === ST.RUN || st === ST.FLEE;
       v.av.update(dt, { speed: moving ? (st === ST.WALK ? 9 : 17) : 0, onGround: true, down: st === ST.DEAD, sit: e.sit });

@@ -2,6 +2,7 @@
 import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel, glb } from './gfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logMesh } from './items3d.js';
+import { makeFlame, makeWater, makeSmoke } from './shaders.js';
 
 const WOOD = 0x9c5a34, WOOD_D = 0x7a4326, WOOD_L = 0xc98a58, STONE = 0xd9c9cc, STONE_D = 0xb9a7ac, IRON = 0x5b6068, STEEL = 0xb9c0c9;
 
@@ -23,54 +24,62 @@ export function textSprite(text, o = {}) {
 // ------------------------------------------------------------------ campfire
 export function makeCampfire() {
   const g = new THREE.Group();
-  const b = new Builder();
-  for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, r = 5.4 + (i % 3) * 0.25; b.ico(1.35 + (i % 4) * 0.22, Math.cos(a) * r, 0.55, Math.sin(a) * r, i % 2 ? STONE : STONE_D, 1.15, 0.8, 1, 0, a); }
-  b.cyl(5.2, 5.2, 0.25, 0, 0.12, 0, 0x3a2f2c, 0, 0, 0, 14);
-  g.add(b.mesh(true));
+  // pit: ash bed + inner stone ring
+  const pit = new Builder();
+  pit.cyl(5.0, 5.3, 0.22, 0, 0.11, 0, 0x2e2826, 0, 0, 0, 16).cyl(3.6, 3.8, 0.26, 0, 0.14, 0, 0x4a3f3a, 0, 0, 0, 14);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = 5.5 + (i % 3) * 0.18; pit.ico(1.15 + (i % 4) * 0.2, Math.cos(a) * r, 0.5, Math.sin(a) * r, [STONE, STONE_D, 0xc8b8bb, 0xa89698][i % 4], 1.2, 0.78, 1.0, 0, a); }
+  g.add(pit.mesh(true));
+  // glowing coals
+  const coalB = new Builder(); for (let i = 0; i < 16; i++) { const a = i * 2.39, r = 0.6 + (i % 5) * 0.55; coalB.ico(0.38 + (i % 3) * 0.12, Math.cos(a) * r, 0.35, Math.sin(a) * r, i % 3 ? 0xff5a12 : 0xffa030, 1, 0.6, 1, 0, i); }
+  const coals = new THREE.Mesh(coalB.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })); g.add(coals);
+  const deco = new THREE.Group(); g.add(deco);
   const pile = new THREE.Group(); g.add(pile);
+  const charMat = new THREE.MeshLambertMaterial({ color: 0x2a1d16 });
   const rebuild = (level) => {
-    pile.clear();
-    const n = 5 + level * 2, s = 0.8 + level * 0.07;
+    pile.clear(); deco.clear();
+    const n = 5 + Math.min(level, 6), s = 0.82 + level * 0.06;
     for (let i = 0; i < n; i++) {
-      const l = logMesh(5.6 * s, 0.75 * s), a = i / n * Math.PI * 2 + (i % 2) * 0.4, m = l.children[0];
-      // teepee: lean every log towards the centre
-      m.rotation.set(0, 0, 0); m.position.set(0, 0, 0);
-      l.rotation.order = 'YXZ'; l.rotation.y = a; l.rotation.x = 0.62 - (i % 3) * 0.06;
-      l.position.set(Math.sin(a) * 2.2 * s, 2.1 * s, Math.cos(a) * 2.2 * s);
-      pile.add(l);
+      const l = logMesh(5.6 * s, 0.72 * s), a = i / n * Math.PI * 2 + (i % 2) * 0.3;
+      l.rotation.order = 'YXZ'; l.rotation.y = a; l.rotation.x = 0.66 - (i % 3) * 0.07;
+      l.position.set(Math.sin(a) * 2.1 * s, 2.0 * s, Math.cos(a) * 2.1 * s); pile.add(l);
+      // charred top end
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.74 * s, 0.74 * s, 1.4 * s, 10), charMat); c.rotation.copy(l.children[0].rotation); c.position.y = 1.9 * s; l.add(c);
     }
+    const d = new Builder();
+    if (level >= 3) { const k = level >= 4 ? 12 : 6; for (let i = 0; i < k; i++) { const a = i / k * Math.PI * 2 + 0.2; d.ico(1.5 + (i % 2) * 0.3, Math.cos(a) * 8.2, 0.7, Math.sin(a) * 8.2, i % 2 ? 0x9a97a0 : 0x8a8790, 1.1, 0.85, 1, 0, a); } }
+    if (level >= 5) d.cyl(level >= 6 ? 10.5 : 9.4, level >= 6 ? 11 : 9.9, 0.3, 0, 0.12, 0, 0x8d8a93, 0, 0, 0, 24);
+    if (level >= 6) for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; d.box(2.4, 0.5, 1.1, Math.cos(a) * 10.6, 0.36, Math.sin(a) * 10.6, i % 2 ? 0xa4a1aa : 0x96939c, 0, -a, 0); }
+    if (d.parts.length) deco.add(d.mesh(true));
   };
   rebuild(1);
-  // flames: layered cones, unlit + additive glow
-  const flames = new THREE.Group(); flames.position.y = 1.2; g.add(flames);
-  const fm = (c, op) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, fog: false });
-  const cg = new THREE.ConeGeometry(1, 1, 7, 1, true); cg.translate(0, 0.5, 0);
+  // flames: three crossed shader planes + a core, plus side licks
+  const flames = new THREE.Group(); flames.position.y = 0.9; g.add(flames);
   const layers = [];
-  for (const [c, r, h, op] of [[0xff5a12, 2.6, 6.4, 0.85], [0xff9a1c, 1.9, 5.2, 0.9], [0xffd23c, 1.2, 3.8, 0.95], [0xfff3b0, 0.6, 2.3, 1]]) {
-    const m = new THREE.Mesh(cg, fm(c, op)); m.scale.set(r, h, r); m.userData = { r, h, ph: Math.random() * 6 }; flames.add(m); layers.push(m);
-  }
-  for (let i = 0; i < 5; i++) { // side tongues
-    const m = new THREE.Mesh(cg, fm(i % 2 ? 0xff7a14 : 0xffb82a, 0.85)); const a = i / 5 * 6.283; m.position.set(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5);
-    m.userData = { r: 0.9, h: 3 + (i % 3) * 0.7, ph: i * 1.3 }; m.scale.set(0.9, 3, 0.9); flames.add(m); layers.push(m);
-  }
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff8a2a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  for (let i = 0; i < 3; i++) { const f = makeFlame(i * 3.7, 6.4, 9.5); f.rotation.y = i * Math.PI / 3; flames.add(f); layers.push(f); }
+  for (let i = 0; i < 4; i++) { const f = makeFlame(10 + i * 2.3, 3.2, 5); const a = i / 4 * Math.PI * 2; f.position.set(Math.cos(a) * 1.4, 0, Math.sin(a) * 1.4); f.rotation.y = -a; flames.add(f); layers.push(f); }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff7a22, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   glow.scale.set(26, 26, 1); glow.position.y = 4; g.add(glow);
-  const light = new THREE.PointLight(0xff9a3c, 0, 150, 1.6); light.position.y = 7; g.add(light);
+  const light = new THREE.PointLight(0xff8a30, 0, 150, 1.6); light.position.y = 7; g.add(light);
+  const smoke = makeSmoke(); g.add(smoke);
   // embers
-  const eN = 24, eGeo = new THREE.BufferGeometry(), ePos = new Float32Array(eN * 3), eData = [];
-  for (let i = 0; i < eN; i++) eData.push({ t: Math.random() * 2, a: Math.random() * 6.28, r: Math.random() * 2, s: 2 + Math.random() * 3 });
+  const eN = 30, eGeo = new THREE.BufferGeometry(), ePos = new Float32Array(eN * 3), eData = [];
+  for (let i = 0; i < eN; i++) eData.push({ t: Math.random() * 2.5, a: Math.random() * 6.28, r: Math.random() * 2, s: 2 + Math.random() * 3 });
   eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
-  const embers = new THREE.Points(eGeo, new THREE.PointsMaterial({ color: 0xffc04a, size: 0.26, transparent: true, opacity: 0.95, depthWrite: false, fog: false })); embers.frustumCulled = false; g.add(embers);
+  const embers = new THREE.Points(eGeo, new THREE.PointsMaterial({ color: 0xffb040, size: 0.3, transparent: true, opacity: 0.95, depthWrite: false, fog: false })); embers.frustumCulled = false; g.add(embers);
+  const cam = new THREE.Vector3();
   g.userData = {
     level: 1, rebuild,
-    update(dt, t, strength, night) {
-      const s = 0.25 + strength * 0.75;
-      flames.visible = strength > 0.01; flames.scale.setScalar(0.55 + g.userData.level * 0.09);
-      for (const m of layers) { const u = m.userData, f = 1 + Math.sin(t * 9 + u.ph) * 0.12 + Math.sin(t * 15.7 + u.ph * 2) * 0.07; m.scale.set(u.r * (0.9 + 0.1 * f) * s, u.h * f * s, u.r * (0.9 + 0.1 * f) * s); m.rotation.y = t * 0.8 + u.ph; }
-      glow.material.opacity = (night ? 0.75 : 0.35) * s * (0.9 + Math.sin(t * 11) * 0.1); glow.scale.setScalar(18 + g.userData.level * 3);
-      light.intensity = strength > 0.01 ? (night ? 900 : 260) * s * (0.92 + Math.sin(t * 13) * 0.05 + Math.sin(t * 7.3) * 0.04) * (0.7 + g.userData.level * 0.1) : 0;
-      for (let i = 0; i < eN; i++) { const e = eData[i]; e.t += dt; if (e.t > 2.2) { e.t = 0; e.a = Math.random() * 6.28; e.r = Math.random() * 2; } const k = e.t; ePos[i * 3] = Math.cos(e.a + k) * (e.r + k * 0.6); ePos[i * 3 + 1] = 2 + k * e.s * (0.6 + s); ePos[i * 3 + 2] = Math.sin(e.a + k) * (e.r + k * 0.6); }
-      eGeo.attributes.position.needsUpdate = true; embers.visible = strength > 0.01;
+    update(dt, t, strength, night, camera) {
+      const s = 0.25 + strength * 0.75, lv = g.userData.level, on = strength > 0.01;
+      flames.visible = on; flames.scale.setScalar((0.62 + lv * 0.09) * (0.55 + 0.45 * s));
+      if (camera) { cam.copy(camera.position); const yaw = Math.atan2(cam.x - g.position.x, cam.z - g.position.z); layers[0].rotation.y = yaw; layers[1].rotation.y = yaw + 1.05; layers[2].rotation.y = yaw - 1.05; }
+      for (const f of layers) f.material.uniforms.uPow.value = 0.6 + 0.4 * s;
+      coals.material.color.setScalar(on ? 0.75 + 0.25 * Math.sin(t * 3) : 0.25);
+      glow.material.opacity = (night ? 0.7 : 0.3) * s * (0.9 + Math.sin(t * 11) * 0.1) * (on ? 1 : 0); glow.scale.setScalar(18 + lv * 3);
+      light.intensity = on ? (night ? 950 : 240) * s * (0.92 + Math.sin(t * 13) * 0.05 + Math.sin(t * 7.3) * 0.04) * (0.7 + lv * 0.1) : 0;
+      smoke.userData.update(dt, on ? 0.6 + 0.4 * s : 0.35, night);
+      for (let i = 0; i < eN; i++) { const e = eData[i]; e.t += dt; if (e.t > 2.5) { e.t = 0; e.a = Math.random() * 6.28; e.r = Math.random() * 2; } const k = e.t; ePos[i * 3] = Math.cos(e.a + k) * (e.r + k * 0.6); ePos[i * 3 + 1] = 2 + k * e.s * (0.6 + s); ePos[i * 3 + 2] = Math.sin(e.a + k) * (e.r + k * 0.6); }
+      eGeo.attributes.position.needsUpdate = true; embers.visible = on;
     },
   };
   return g;
@@ -79,24 +88,37 @@ export function makeCampfire() {
 // ------------------------------------------------------------------ crafting bench + grinder
 export function makeBench() {
   const g = new THREE.Group();
-  const b = new Builder()
-    .rbox(9, 0.7, 4.6, 0, 3.2, 0, WOOD_L, 0, 0, 0, 0.12).box(8.6, 0.5, 4.2, 0, 2.7, 0, WOOD)
-    .box(0.7, 2.9, 0.7, -3.8, 1.45, -1.7, WOOD_D).box(0.7, 2.9, 0.7, 3.8, 1.45, -1.7, WOOD_D).box(0.7, 2.9, 0.7, -3.8, 1.45, 1.7, WOOD_D).box(0.7, 2.9, 0.7, 3.8, 1.45, 1.7, WOOD_D)
-    .box(8, 0.4, 0.4, 0, 1.0, -1.7, WOOD_D).box(8, 0.4, 0.4, 0, 1.0, 1.7, WOOD_D)
-    // red saw unit
-    .rbox(3.6, 1.2, 2.6, -2.2, 4.1, 0, 0xe2533a, 0, 0, 0, 0.2).cyl(1.25, 1.25, 0.16, -3.0, 4.9, 0, 0xcfd6dd, Math.PI / 2, 0, 0, 14).cyl(1.25, 1.25, 0.16, -1.4, 4.9, 0, 0xb9c0c9, Math.PI / 2, 0, 0, 14)
-    .cyl(0.3, 0.3, 0.3, -3.0, 4.9, 0, IRON, Math.PI / 2, 0, 0, 8).cyl(0.3, 0.3, 0.3, -1.4, 4.9, 0, IRON, Math.PI / 2, 0, 0, 8)
-    // vise + hammer + blueprint
-    .rbox(1.3, 0.9, 1.0, 2.6, 4.0, -1.2, 0x3f6fb5).box(0.3, 1.2, 1.0, 2.6, 4.5, -1.2, 0x2d5290).cyl(0.1, 0.1, 1.6, 3.4, 4.3, -1.2, STEEL, 0, 0, Math.PI / 2, 6)
-    .box(2.2, 0.06, 1.6, 1.8, 3.6, 0.9, 0x4f8fd9, 0, 0.2).box(1.6, 0.07, 0.1, 1.8, 3.62, 0.9, 0xeaf2fb, 0, 0.2).box(0.1, 0.07, 1.1, 1.8, 3.62, 0.9, 0xeaf2fb, 0, 0.2)
-    .cyl(0.12, 0.12, 1.5, 0.2, 3.72, 0.9, WOOD_D, 0, 0.5, Math.PI / 2, 6).rbox(0.5, 0.5, 0.9, -0.5, 3.8, 1.25, IRON, 0, 0.5)
-    // sign posts
-    .box(0.3, 2.6, 0.3, -1.5, 5.6, -2.0, WOOD_D).box(0.3, 2.6, 0.3, 1.9, 5.6, -2.0, WOOD_D);
+  const P = [0xc08452, 0xb57946, 0xc98d5a, 0xb07444, 0xbd8150], LEG = 0x6e4126, b = new Builder();
+  for (let i = 0; i < 5; i++) b.rbox(10, 0.55, 0.9, 0, 3.35, -1.84 + i * 0.92, P[i], 0, 0, 0, 0.08);                 // plank top
+  b.box(10.2, 0.4, 0.5, 0, 2.95, -2.1, LEG).box(10.2, 0.4, 0.5, 0, 2.95, 2.1, LEG);                                   // apron
+  for (const [x, z] of [[-4.5, -1.85], [4.5, -1.85], [-4.5, 1.85], [4.5, 1.85]]) b.rbox(0.8, 3.1, 0.8, x, 1.55, z, LEG, 0, 0, 0, 0.1);
+  for (let i = 0; i < 4; i++) b.rbox(9, 0.3, 0.88, 0, 0.75, -1.5 + i * 1.0, P[(i + 2) % 5], 0, 0, 0, 0.05);           // lower shelf
+  b.box(0.26, 3.4, 0.26, -4.5, 1.6, 0, 0x5a3520, 0.95).box(0.26, 3.4, 0.26, 4.5, 1.6, 0, 0x5a3520, -0.95);              // side X braces
+  // pegboard with hanging tools
+  b.rbox(9.6, 3.6, 0.3, 0, 5.4, -2.25, 0x8a5a34, 0, 0, 0, 0.08).box(0.5, 4.4, 0.5, -4.6, 5.2, -2.25, LEG).box(0.5, 4.4, 0.5, 4.6, 5.2, -2.25, LEG);
+  for (let x = -4; x <= 4; x += 0.8) for (let y = 3.9; y <= 6.9; y += 0.8) b.box(0.12, 0.12, 0.05, x, y, -2.08, 0x4a2f1c);
+  b.box(2.4, 0.9, 0.06, -2.6, 5.9, -2.0, 0xc9d1da).box(0.9, 0.5, 0.22, -1.1, 5.9, -2.0, 0x7a4326)                       // hand saw
+   .box(0.22, 1.9, 0.18, 0.2, 5.4, -2.0, 0x9c5a34).box(0.9, 0.42, 0.42, 0.2, 6.35, -2.0, 0x5b6068)                       // hammer
+   .box(0.24, 1.7, 0.12, 1.4, 5.3, -2.0, 0xb9c0c9, 0, 0, 0.25).torus(0.3, 0.1, 1.62, 6.15, -2.0, 0xb9c0c9, 0, 0, 0)       // wrench
+   .torus(0.6, 0.18, 3.1, 5.4, -1.95, 0xc9a36b, 0, 0, 0);                                                              // rope coil
+  // on the top: vise, circular saw, blueprint, lamp, nails
+  b.rbox(1.4, 1.0, 1.1, 3.6, 4.1, 0.9, 0x3f6fb5, 0, 0, 0, 0.12).box(0.36, 1.3, 1.1, 3.0, 4.35, 0.9, 0x2d5290).cyl(0.09, 0.09, 1.8, 3.6, 4.4, 1.6, 0xd0d6dd, Math.PI / 2, 0, 0, 6)
+   .rbox(3.4, 1.1, 2.4, -2.6, 4.15, 0.4, 0xd9483a, 0, 0, 0, 0.2).cyl(1.25, 1.25, 0.14, -3.3, 4.95, 0.4, 0xd5dce3, Math.PI / 2, 0, 0, 16).cyl(1.25, 1.25, 0.14, -1.9, 4.95, 0.4, 0xc0c7cf, Math.PI / 2, 0, 0, 16).cyl(0.3, 0.3, 0.3, -3.3, 4.95, 0.4, IRON, Math.PI / 2, 0, 0, 8).cyl(0.3, 0.3, 0.3, -1.9, 4.95, 0.4, IRON, Math.PI / 2, 0, 0, 8)
+   .box(2.6, 0.04, 1.8, 0.6, 3.66, 0.6, 0x4f8fd9, 0, 0.18).box(2.0, 0.05, 0.08, 0.6, 3.68, 0.6, 0xeaf2fb, 0, 0.18).box(0.08, 0.05, 1.3, 0.6, 3.68, 0.6, 0xeaf2fb, 0, 0.18).box(0.9, 0.05, 0.08, 1.0, 3.68, 0.9, 0xeaf2fb, 0, 0.18)
+   .cyl(0.07, 0.07, 1.3, 1.6, 3.72, -0.3, 0xf2c94c, 0, 0.6, Math.PI / 2, 6)
+   .rbox(0.9, 0.5, 0.7, 2.2, 3.85, -1.3, 0x8d939b).cyl(0.35, 0.45, 0.25, -0.9, 3.74, -1.4, 0x5b6068, 0, 0, 0, 8)
+   .rbox(1.6, 0.9, 1.0, -3.2, 1.35, 0.4, 0xc9402e, 0, 0, 0, 0.1).box(1.65, 0.12, 0.3, -3.2, 1.85, 0.4, 0x2b2b2b).rbox(1.6, 1.0, 1.4, 1.6, 1.4, 0.3, 0xa0703c, 0, 0.2, 0, 0.08)
+   .box(0.3, 2.6, 0.3, -1.5, 5.6 + 0.0, 2.05, LEG).box(0.3, 2.6, 0.3, 1.9, 5.6, 2.05, LEG);
   g.add(b.mesh());
+  // oil lamp: emissive glass
+  const lamp = new Builder().cyl(0.35, 0.45, 0.3, 0, 0, 0, 0x5b6068, 0, 0, 0, 8).cyl(0.06, 0.06, 1.3, 0, 1.1, 0, 0x5b6068, 0, 0, 0, 5).mesh();
+  lamp.position.set(-4.2, 3.75, -1.2); g.add(lamp);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.8, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })); glass.position.set(-4.2, 4.3, -1.2); g.add(glass);
+  // resource signs (wood + scrap counters) on posts facing the player
   const mk = (x, bg) => {
     const c = document.createElement('canvas'); c.width = 192; c.height = 96; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, 6.6, -1.82); g.add(m);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.8, 0.2), mat(WOOD_D)); back.position.set(x, 6.6, -1.94); g.add(back);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshLambertMaterial({ map: t })); m.position.set(x, 6.6, 2.22); g.add(m);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.8, 0.2), mat(0x6e4126)); back.position.set(x, 6.6, 2.1); g.add(back);
     return (icon, n) => { const k = c.getContext('2d'); k.fillStyle = bg; k.fillRect(0, 0, 192, 96); k.fillStyle = 'rgba(0,0,0,0.18)'; k.fillRect(0, 84, 192, 12); k.font = "400 60px 'Patrick Hand', cursive"; k.textBaseline = 'middle'; k.textAlign = 'left'; k.fillStyle = '#fff'; k.lineWidth = 6; k.strokeStyle = 'rgba(0,0,0,0.55)'; icon(k); k.textAlign = 'right'; k.strokeText(n, 176, 50); k.fillText(n, 176, 50); t.needsUpdate = true; };
   };
   const woodSign = mk(-1.5, '#e8792b'), scrapSign = mk(1.9, '#d8d3cc');
@@ -108,22 +130,41 @@ export function makeBench() {
 }
 
 export function makeGrinder() {
-  const g = new THREE.Group();
-  g.add(new Builder()
-    .rbox(7, 1.0, 6.4, 0, 0.5, 0, 0xe2533a, 0, 0, 0, 0.2)
-    .rbox(6.4, 0.6, 5.8, 0, 1.2, 0, 0xf0b9b0, 0, 0, 0, 0.12)
-    .box(6.6, 1.3, 0.4, 0, 1.9, -2.9, 0xf3ece9).box(6.6, 1.3, 0.4, 0, 1.9, 2.9, 0xf3ece9).box(0.4, 1.3, 5.6, -3.1, 1.9, 0, 0xf3ece9).box(0.4, 1.3, 5.6, 3.1, 1.9, 0, 0xf3ece9)
-    .rbox(7.2, 4.6, 0.7, 0, 3.0, -3.5, 0xf7f1ee, 0, 0, 0, 0.2).box(6.0, 3.0, 0.2, 0, 3.4, -3.1, 0xe9d9d6)
-    .rbox(1.3, 1.3, 1.3, 3.9, 1.6, 2.0, 0x4a5058).cyl(0.4, 0.4, 0.5, 4.7, 1.6, 2.0, 0xf2b632, 0, 0, Math.PI / 2, 8)
-    .mesh());
+  const g = new THREE.Group(), HZ = 0xf2c230;
+  const b = new Builder()
+    .rbox(7.4, 1.1, 6.8, 0, 0.55, 0, 0xe2533a, 0, 0, 0, 0.2)
+    .rbox(6.8, 0.7, 6.2, 0, 1.4, 0, 0xf0b9b0, 0, 0, 0, 0.12)
+    .box(7.0, 1.6, 0.45, 0, 2.3, -3.1, 0xf3ece9).box(7.0, 1.6, 0.45, 0, 2.3, 3.1, 0xf3ece9).box(0.45, 1.6, 5.8, -3.3, 2.3, 0, 0xf3ece9).box(0.45, 1.6, 5.8, 3.3, 2.3, 0, 0xf3ece9)
+    // hopper funnel walls (lean outwards)
+    .box(7.6, 2.2, 0.35, 0, 3.9, -3.5, 0xf7f1ee, -0.35).box(7.6, 2.2, 0.35, 0, 3.9, 3.5, 0xf7f1ee, 0.35).box(0.35, 2.2, 6.6, -3.7, 3.9, 0, 0xf7f1ee, 0, 0, 0.35).box(0.35, 2.2, 6.6, 3.7, 3.9, 0, 0xf7f1ee, 0, 0, -0.35)
+    // motor + crank wheel + chute
+    .rbox(1.6, 1.6, 1.6, 4.4, 1.7, 2.0, 0x4a5058, 0, 0, 0, 0.18).cyl(0.5, 0.5, 0.6, 5.3, 1.7, 2.0, HZ, 0, 0, Math.PI / 2, 8).torus(1.0, 0.14, 4.25, 2.0, -1.6, 0x5b6068, 0, Math.PI / 2, 0)
+    .box(2.4, 0.3, 2.6, -4.6, 0.9, 0, 0xb9c0c9, 0, 0, 0.35);
+  for (let i = 0; i < 9; i++) b.box(0.75, 0.32, 0.05, -3.0 + i * 0.75, 0.75, 3.42, i % 2 ? HZ : 0x2b2b2b, 0, 0, 0.6);   // hazard stripes
+  g.add(b.mesh());
   const rollers = [];
   for (let i = 0; i < 3; i++) {
-    const rb = new Builder().cyl(0.55, 0.55, 5.4, 0, 0, 0, 0xb9b3b3, Math.PI / 2, 0, 0, 8);
-    for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) rb.box(0.5, 0.7, 0.5, Math.cos(j * 1.57 + k * 0.4) * 0.75, Math.sin(j * 1.57 + k * 0.4) * 0.75, -2.2 + k * 0.88, 0xfaf6f4, 0, 0, j * 1.57 + k * 0.4 + 0.78);
-    const m = rb.mesh(); m.position.set(-1.9 + i * 1.9, 2.2, 0); g.add(m); rollers.push(m);
+    const rb = new Builder().cyl(0.55, 0.55, 5.6, 0, 0, 0, 0xb9b3b3, Math.PI / 2, 0, 0, 8);
+    for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) rb.box(0.5, 0.7, 0.5, Math.cos(j * 1.57 + k * 0.4) * 0.75, Math.sin(j * 1.57 + k * 0.4) * 0.75, -2.3 + k * 0.92, 0xfaf6f4, 0, 0, j * 1.57 + k * 0.4 + 0.78);
+    const m = rb.mesh(); m.position.set(-1.9 + i * 1.9, 2.4, 0); g.add(m); rollers.push(m);
   }
   g.userData.update = (dt, active) => { const sp = active ? 9 : 1.4; rollers.forEach((r, i) => { r.rotation.z += dt * sp * (i % 2 ? -1 : 1); }); };
   return g;
+}
+
+// camp decoration pieces
+export function makeCampDecor(kind) {
+  const b = new Builder();
+  switch (kind) {
+    case 'woodpile': for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) b.cyl(0.62, 0.62, 5, -1.9 + i * 1.28 + r * 0.64, 0.62 + r * 1.1, 0, [0xa86a3e, 0x9c5f36, 0xb27445][(i + r) % 3], Math.PI / 2, 0, 0, 9).cyl(0.5, 0.5, 5.04, -1.9 + i * 1.28 + r * 0.64, 0.62 + r * 1.1, 0, 0xe8b98a, Math.PI / 2, 0, 0, 9); b.box(0.3, 3.6, 0.3, -3, 1.8, 0, 0x6e4126).box(0.3, 3.6, 0.3, 3, 1.8, 0, 0x6e4126); break;
+    case 'stump': b.cyl(1.4, 1.6, 1.8, 0, 0.9, 0, 0x9c5f36, 0, 0, 0, 10).cyl(1.3, 1.3, 0.06, 0, 1.82, 0, 0xe8b98a, 0, 0, 0, 10).box(0.2, 2.6, 0.2, 0.3, 2.6, 0.1, 0x7a4326, 0, 0, -0.35).box(0.14, 0.9, 1.1, 0.75, 1.75, 0.1, 0x9aa3ad, 0, 0, -0.35); for (let i = 0; i < 5; i++) b.box(0.4, 0.15, 0.9, Math.cos(i * 1.3) * 2.2, 0.08, Math.sin(i * 1.3) * 2.2, 0xd9a878, 0, i); break;
+    case 'lamppost': b.cyl(0.25, 0.35, 8, 0, 4, 0, 0x3a2f2a, 0, 0, 0, 6).box(1.6, 0.25, 0.25, 0.6, 7.9, 0, 0x3a2f2a).cyl(0.7, 0.9, 0.4, 0, 0.2, 0, 0x3a2f2a, 0, 0, 0, 6).box(0.9, 0.18, 0.9, 1.3, 7.55, 0, 0x2b2420).box(0.9, 0.18, 0.9, 1.3, 6.25, 0, 0x2b2420); break;
+    case 'barrels': b.cyl(1.1, 1.0, 2.6, 0, 1.3, 0, 0x8a5a34, 0, 0, 0, 12).cyl(1.15, 1.15, 0.18, 0, 0.6, 0, 0x4a4f57, 0, 0, 0, 12).cyl(1.15, 1.15, 0.18, 0, 2.0, 0, 0x4a4f57, 0, 0, 0, 12).cyl(1.0, 0.95, 2.4, 2.2, 1.2, 0.6, 0x9c6a40, 0, 0, 0, 12).cyl(1.05, 1.05, 0.16, 2.2, 0.6, 0.6, 0x4a4f57, 0, 0, 0, 12).cyl(1.05, 1.05, 0.16, 2.2, 1.85, 0.6, 0x4a4f57, 0, 0, 0, 12); break;
+    case 'crates': b.rbox(2.4, 2.4, 2.4, 0, 1.2, 0, 0xb07a48, 0, 0.2, 0, 0.1).box(2.45, 0.3, 2.45, 0, 1.2, 0, 0x8a5a34, 0, 0.2).rbox(1.8, 1.8, 1.8, 0.2, 3.3, 0.1, 0xc08a58, 0, -0.3, 0, 0.1).rbox(1.8, 1.6, 1.8, 2.3, 0.8, -0.6, 0xa67040, 0, 0.6, 0, 0.1); break;
+    case 'sacks': b.sph(1.0, 0, 0.8, 0, 0xc9a36b, 1, 0.8, 0.9, 8).sph(0.9, 1.5, 0.72, 0.4, 0xbf9860, 1, 0.8, 0.9, 8).sph(0.85, 0.7, 1.9, 0.2, 0xd1ac74, 1, 0.75, 0.9, 8); break;
+    case 'pot': for (const a of [0, 2.1, 4.2]) b.cyl(0.12, 0.12, 6, Math.cos(a) * 1.6, 2.8, Math.sin(a) * 1.6, 0x4a3a30, Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3, 5); b.cyl(1.0, 0.75, 1.1, 0, 2.6, 0, 0x2f3238, 0, 0, 0, 10).cyl(0.88, 0.88, 0.05, 0, 3.12, 0, 0xb4532a, 0, 0, 0, 10); break;
+  }
+  return b.mesh();
 }
 
 export function makeTent(color = 0x33c7e0) {
@@ -304,8 +345,11 @@ export function makeBerryBush() {
 }
 export function makePond(r = 16) {
   const g = new THREE.Group();
-  const w = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshLambertMaterial({ color: 0x1746d6, emissive: 0x0a2a9a, emissiveIntensity: 0.5 })); w.rotation.x = -Math.PI / 2; w.position.y = 0.08; g.add(w);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 1.6, 20), mat(0x248a2c)); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.06; g.add(rim);
+  const w = makeWater(r); w.position.y = 0.1; g.add(w);
+  const bank = new THREE.Mesh(new THREE.RingGeometry(r - 0.3, r + 2.2, 40), mat(0x8a7a52)); bank.rotation.x = -Math.PI / 2; bank.position.y = 0.06; bank.receiveShadow = true; g.add(bank);
+  const rb = new Builder(); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + Math.sin(i) * 0.2, rr = r + 1.2 + (i % 3) * 0.4; rb.ico(0.6 + (i % 4) * 0.25, Math.cos(a) * rr, 0.25, Math.sin(a) * rr, i % 2 ? 0x8f8c97 : 0xa09daa, 1.2, 0.6, 1, 0, i); }
+  for (let i = 0; i < 9; i++) { const a = i * 0.71, rr = r + 0.4; rb.box(0.14, 2.6 + (i % 3) * 0.5, 0.14, Math.cos(a) * rr, 1.3, Math.sin(a) * rr, 0x6f9a3a, 0.1, 0, 0.1).box(0.2, 0.7, 0.2, Math.cos(a) * rr, 2.8 + (i % 3) * 0.5, Math.sin(a) * rr, 0x7a4f2b); }
+  g.add(rb.mesh(true));
   return g;
 }
 

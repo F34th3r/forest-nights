@@ -6,6 +6,7 @@ import { W, setTree, setFog, fallingTree, loc, addStatic } from './world.js';
 import * as phys from './phys.js';
 import * as PR from './props.js';
 import { itemModel } from './items3d.js';
+import { camera } from './player.js';
 import { spawnVis, removeVis, spawnEnt, packEnt, damageEnt, setEntHooks, hostUpdateEnts, hostPopulation, spawnRaid, spawnStalker, ST, safeR } from './ents.js';
 import { mulberry32, weighted, dist, TAU, clamp, pick } from './util.js';
 import { Avatar, nameTag } from './avatar.js';
@@ -317,6 +318,12 @@ export function buildCamp() {
   // tents + log seats
   [[30, 12, -1.9, 0x33c7e0], [14, 31, -2.75, 0xf08a7a], [-12, 33, 2.8, 0xf2d04a]].forEach(([x, z, ry, c]) => { const t = PR.makeTent(c); t.position.set(x, 0, z); t.rotation.y = ry; scene.add(t); for (const sx of [-1, 1]) phys.addBox(x + sx * 3.4 * Math.cos(ry), z - sx * 3.4 * Math.sin(ry), 1.6, 11, ry, 6); });
   [[11.5, 4, 0.4], [-4, 12, 1.9], [3, -12.5, -1.3], [-12, -1, 0.1]].forEach(([x, z, ry]) => { const l = itemModel('log'); l.position.set(x, 0, z); l.rotation.y = ry; l.scale.setScalar(1.15); scene.add(l); phys.addBox(x, z, 6, 1.9, ry, 1.9, { cam: false }); });
+  // decoration around the camp
+  stations.lamps = [];
+  for (const [k, x, z, ry, r] of [['woodpile', -24, -21, 0.65, 3.2], ['stump', -7, -25, 0, 1.6], ['lamppost', 13, -21, 2.2, 0.6], ['lamppost', -31, 13, -0.4, 0.6], ['lamppost', 35, -4, 3.3, 0.6], ['barrels', -31, -13, 0.4, 2.4], ['crates', 31, -17, -0.5, 2.6], ['sacks', -9, 27, 0.8, 1.8], ['pot', 9.5, -9.5, 0, 1.8]]) {
+    const o = PR.makeCampDecor(k); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); phys.addCircle(x, z, r, k === 'lamppost' ? 9 : 3, { cam: false });
+    if (k === 'lamppost') for (const yy of [6.9]) { const lx = x + Math.cos(ry) * 1.3, lz = z - Math.sin(ry) * 1.3; const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.75), new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })); box.position.set(lx, yy, lz); scene.add(box); const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xffb050, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); gl.scale.set(7, 7, 1); gl.position.set(lx, yy, lz); scene.add(gl); stations.lamps.push(gl); }
+  }
   for (const c of W.chests) { c.mesh = PR.makeChest(c.tier); c.mesh.position.set(c.x, 0, c.z); c.mesh.rotation.y = c.ry; addStatic(c.mesh, c.x, c.z); c.openK = 0; c.mesh.userData.setOpen(0); phys.addBox(c.x, c.z, 4, 2.8, c.ry, 2.6, { cam: false }); }
   for (const b of W.bushes) { b.mesh = PR.makeBerryBush(); b.mesh.position.set(b.x, 0, b.z); addStatic(b.mesh, b.x, b.z); phys.addCircle(b.x, b.z, 2, 3, { cam: false }); }
   stations.fireLabel = { x: 0, y: 13, z: 0 };
@@ -399,7 +406,8 @@ export function rehostEnts() {
 // ============================================================================ per-frame visuals shared by all peers
 export function updateLogicVisuals(dt, t, cam) {
   for (let i = fx.length - 1; i >= 0; i--) if (!fx[i].update(dt)) fx.splice(i, 1);
-  const f = G.fire; stations.fire.userData.update(dt, t, clamp(f.fuel / 60, 0, 1) * (f.fuel > 0 ? 1 : 0), G.night);
+  const f = G.fire; stations.fire.userData.update(dt, t, clamp(f.fuel / 60, 0, 1) * (f.fuel > 0 ? 1 : 0), G.night, camera);
+  for (const l of stations.lamps || []) l.material.opacity = G.night ? 0.85 : 0.25;
   if (stations.grindT > 0) stations.grindT -= dt; stations.grinder.userData.update(dt, stations.grindT > 0);
   for (const c of W.chests) if (c.openK > 0 && c.openK < 1) { c.openK = Math.min(1, c.openK + dt * 3); c.mesh.userData.setOpen(c.openK); }
   for (const b of G.builds.values()) if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; }

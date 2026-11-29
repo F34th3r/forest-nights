@@ -1,5 +1,6 @@
 // Procedural forest: deterministic from a seed so every player builds the same world.
 import { THREE, mat, tex, vcMat, leafMat } from './gfx.js';
+import { patchFireLight } from './shaders.js';
 import { C, KIDS, TREEK } from './config.js';
 import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
@@ -105,7 +106,7 @@ export function buildWorld(scene) {
   treeMat = treeMat || vcMat;
   // ground
   const gs = (C.MAP_R + 700) * 2, gt = tex.grass.clone(); gt.needsUpdate = true; gt.repeat.set(gs / 34, gs / 34);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs, gs), new THREE.MeshLambertMaterial({ map: gt }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs, gs), patchFireLight(new THREE.MeshLambertMaterial({ map: gt }), true));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
   W.ground = ground;
   // camp dirt patch
