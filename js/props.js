@@ -3,6 +3,7 @@ import { THREE, Builder, mat, tex, cloneGLB, vcMat, tintModel, glb } from './gfx
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { logMesh } from './items3d.js';
 import { makeFlame, makeWater, makeSmoke } from './shaders.js';
+import { makeBuild3, BOX3 } from './props3.js';
 
 const WOOD = 0x9c5a34, WOOD_D = 0x7a4326, WOOD_L = 0xc98a58, STONE = 0xd9c9cc, STONE_D = 0xb9a7ac, IRON = 0x5b6068, STEEL = 0xb9c0c9;
 
@@ -413,6 +414,7 @@ export function makeTraderStall() {
 // ------------------------------------------------------------------ craftable structures
 const BED_C = { old_bed: [0x8a6a4a, 0xc9b28a, 0xe8dcc0], bed: [0x9c5a34, 0xf2c94c, 0xf4f1ea], good_bed: [0x9c5a34, 0xe2533a, 0xf4f1ea], giant_bed: [0x7a4326, 0xe78fb0, 0xffffff] };
 export function makeBuild(id) {
+  const m3 = makeBuild3(id); if (m3) return m3;
   const b = new Builder();
   switch (id) {
     case 'old_bed': case 'bed': case 'good_bed': case 'giant_bed': {
@@ -447,7 +449,7 @@ export function makeBuild(id) {
   return b.mesh();
 }
 // collision footprint + which builds block movement: [w, d, h]
-export const BUILD_BOX = { old_bed: [5, 9, 2.4], bed: [5, 9, 2.4], good_bed: [5, 9, 2.4], giant_bed: [7.2, 13, 2.4], sundial: [3, 3, 3.6], wall: [12.4, 1.8, 9], shelf: [7.6, 3, 8], crockpot: [4.6, 4.6, 4], radar: [3, 3, 7], torch: [1.4, 1.4, 9], biofuel_maker: [4.6, 3.6, 5], ammo_crate: [6, 4, 3.4], oil_drill: [6, 6, 10], respawn_capsule: [6, 6, 8], time_machine: [6, 6, 8], bunny_trap: [3.4, 3.4, 2.6] };
+export const BUILD_BOX = { old_bed: [5, 9, 2.4], bed: [5, 9, 2.4], good_bed: [5, 9, 2.4], giant_bed: [7.2, 13, 2.4], sundial: [3, 3, 3.6], wall: [12.4, 1.8, 9], shelf: [7.6, 3, 8], crockpot: [4.6, 4.6, 4], radar: [3, 3, 7], torch: [1.4, 1.4, 9], biofuel_maker: [4.6, 3.6, 5], ammo_crate: [6, 4, 3.4], oil_drill: [6, 6, 10], respawn_capsule: [6, 6, 8], time_machine: [6, 6, 8], bunny_trap: [3.4, 3.4, 2.6] , ...BOX3 };
 
 export function torchFlame() {
   const g = new THREE.Group();

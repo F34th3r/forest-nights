@@ -71,13 +71,13 @@ export function extraTargets(push, sackCount, removeFromSack, act) {
     push('anvil', a.x, 4, a.z, `Anvil (${have}/3 parts)`, n ? [{ label: `Add part (${n})`, fn: () => { const t = removeFromSack((x) => ITEMS[x].anvil && !G.anvil[ITEMS[x].anvil]); if (t) act({ a: 'anvilPart', part: ITEMS[t].anvil }); } }] : [{ label: 'Find the 3 parts', fn: () => toast('Anvil parts: Front (Frost Golem), Back (Jungle Serpent), Base (Crawler Queen). Gold chests can have them too.') }], 12);
   }
 }
-export function offerAct(sackCount, removeFromSack, act) { const n = sackCount((t) => ITEMS[t].offer); return n ? { label: `Offer to the fire (${n})`, fn: () => { const t = removeFromSack((x) => ITEMS[x].offer); if (t) act({ a: 'offer', t }); } } : null; }
+export function offerAct(sackCount, removeFromSack, act) { const n = sackCount((t) => ITEMS[t].offer); return n ? { label: `Offer to the fire (${n})`, fn: () => { const t = removeFromSack((x) => ITEMS[x].offer); if (t) { act({ a: 'offer', t }); bus.emit('offered', t); } } } : null; }
 export function tryForge(r, cls, act, canPay, sackCount, removeFromSack) {
   const c = forgeCost(r, cls);
   for (const k in c.m) if (sackCount((t) => t === k) < c.m[k]) { toast(`You need ${c.m[k]}x ${ITEMS[k].name} in your sack`, 'bad'); return; }
   if (!canPay(c)) { toast('Not enough wood or scrap at the bench', 'bad'); return; }
   const used = []; for (const k in c.m) for (let i = 0; i < c.m[k]; i++) { removeFromSack((t) => t === k); used.push(k); }
-  act({ a: 'forge', id: r.id, used }); sfx('anvil', 0.9);
+  act({ a: 'forge', id: r.id, used }); sfx('anvil', 0.9); bus.emit('forged', r.id);
 }
 
 // ---------------------------------------------------------------- boss bar

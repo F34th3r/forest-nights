@@ -156,6 +156,7 @@ export function updateEntVisuals(dt, cam) {
     e.animT += dt;
     if (st === ST.DEAD) { e.deadT += dt; if (e.deadT > 1.6) v.root.position.y = -(e.deadT - 1.6) * 3; }
     // hit flash
+    if (e.pet && !v.heart) { v.heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff6ab0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); v.heart.scale.set(1.6, 1.6, 1); v.heart.position.y = (HEIGHT[e.t] || 5) + 1.2; v.root.add(v.heart); }
     if (e.flash > 0) { e.flash -= dt; const s = 1 + Math.max(0, e.flash) * 0.9; v.root.scale.set(s, 2 - s, s); } else v.root.scale.setScalar(1);
     if (e.bar) { const show = e.hp < e.maxHp && st !== ST.DEAD && !ENEMIES[e.t]?.immortal && !ENEMIES[e.t]?.boss && d < 120; e.bar.visible = show; if (show) { e.bar.quaternion.copy(cam.q).premultiply(v.root.quaternion.clone().invert()); const f = clamp(e.hp / e.maxHp, 0, 1); e.bar.userData.fg.scale.x = 4 * f; e.bar.userData.fg.position.x = -2 * (1 - f); } }
   }
@@ -218,6 +219,7 @@ export function hostUpdateEnts(dt) {
     if (e.stun > 0) { e.stun -= dt; e.st = ST.STUN; if (e.kx) { const rr = (def && def.r) || 1.2; for (let i = 0; i < 2; i++) { e.x += e.kx * dt * 0.5; e.z += e.kz * dt * 0.5; phys.resolve(e, rr, 0, 5); } e.kx *= 0.86; e.kz *= 0.86; } if (e.stun > 0) continue; }
     e.atkT -= dt; if (e.slowT > 0) e.slowT -= dt;
     if (e.t === 'kid') { kidAI(e, dt); continue; }
+    if (e.pet) { petAI(e, dt, def || {}); continue; }
     if (def && def.boss) { bossAI(e, dt, players, def, AIH); continue; }
     if (e.t === 'trader') { e.st = ST.IDLE; const n = nearestPlayer(e, players, 40); if (n) e.ry += angDiff(e.ry, Math.atan2(n.p.x - e.x, n.p.z - e.z)) * Math.min(1, dt * 4); continue; }
     if (def && def.passive) {   // calm until someone hits it, then it bolts for a while
@@ -266,6 +268,20 @@ export function hostUpdateEnts(dt) {
 function emitState(e, st) { e.st = st; emit({ e: 'entSt', id: e.id, st }); }
 const AIH = { move, emitState, ST, inLight, safeR: () => safeR(), hurt: (...a) => hurtPlayer(...a), emit: (ev) => emit(ev), spawnEnt: (...a) => spawnEnt(...a), resolve: (e, r) => phys.resolve(e, r, 0, 5) };
 
+// Pets follow their owner and fight hostile creatures near them. They cannot be hurt.
+function petAI(e, dt, def) {
+  const o = G.players.get(e.pet);
+  if (!o || o.gone) { e.st = ST.IDLE; return; }
+  const dO = dist(e.x, e.z, o.x, o.z);
+  if (dO > 90) { e.x = o.x - 5; e.z = o.z - 5; e.tgt = null; return; }
+  if (e.windup > 0) { e.windup -= dt; e.st = ST.ATTACK; if (e.windup <= 0) { const t = G.ents.get(e.tgt); if (t && t.st !== ST.DEAD && dist(e.x, e.z, t.x, t.z) < (def.atkRange || 6) + 3) damageEnt(t, Math.round((def.dmg || 8) * 1.4 * (e.petK || 1)), e.pet, (t.x - e.x) / 10, (t.z - e.z) / 10); } return; }
+  let t = e.tgt ? G.ents.get(e.tgt) : null;
+  if (t && (t.st === ST.DEAD || dist(t.x, t.z, o.x, o.z) > 45)) t = null;
+  if (!t && !def.passive) { e.think = (e.think || 0) - dt; if (e.think <= 0) { e.think = 0.4; let bd = 32; for (const x of G.ents.values()) { const xd = ENEMIES[x.t]; if (!xd || xd.passive || xd.immortal || x.pet || x.st === ST.DEAD || x.t === 'kid') continue; const d = dist(e.x, e.z, x.x, x.z); if (d < bd && dist(x.x, x.z, o.x, o.z) < 40) { bd = d; t = x; } } } }
+  e.tgt = t ? t.id : null;
+  if (t) { const d = dist(e.x, e.z, t.x, t.z); if (d > (def.atkRange || 6)) { move(e, t.x, t.z, (def.speed || 16) * 1.1, dt, def.r || 1.4); e.st = ST.RUN; } else { e.st = ST.IDLE; e.ry += angDiff(e.ry, Math.atan2(t.x - e.x, t.z - e.z)) * Math.min(1, dt * 10); if (e.atkT <= 0) { e.atkT = def.atkCd || 1.3; e.windup = def.wind || 0.4; e.animT = 0; emitState(e, ST.ATTACK); } } return; }
+  if (dO > 9) { move(e, o.x, o.z, Math.min(34, (def.speed || 16) * (dO > 25 ? 1.6 : 1)), dt, def.r || 1.4); e.st = dO > 18 ? ST.RUN : ST.WALK; } else e.st = ST.IDLE;
+}
 function kidAI(e, dt) {
   if (e.sit || e.caged) { e.st = ST.IDLE; return; }
   const p = e.follow ? G.players.get(e.follow) : null;
@@ -387,7 +403,7 @@ export function hostPopulation(dt) {
   popT -= dt; if (popT > 0) return; popT = 2.5;
   const fr = W.fogR - 12, lvl = G.fire.level;
   const count = (t, pred) => { let n = 0; for (const e of G.ents.values()) if (e.t === t && e.st !== ST.DEAD && (!pred || pred(e))) n++; return n; };
-  const wild = (e) => e.guard == null && !e.raid;
+  const wild = (e) => e.guard == null && !e.raid && !e.pet;
   const AK = ANIMK[G.cfg.animals ?? 1];
   if (count('bunny') < (5 + lvl * 2) * AK) { const p = randRing(40, Math.min(fr, 260)); if (p) spawnEnt('bunny', p.x, p.z); }
   if (fr > 125 && count('wolf', wild) < Math.min(4, lvl) * AK) { const p = randRing(112, Math.min(fr, 420)); if (p) spawnEnt('wolf', p.x, p.z); }

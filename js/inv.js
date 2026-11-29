@@ -186,6 +186,7 @@ export function scanTargets() {
   W.shops.forEach((s, i) => { const q = { x: s.x + Math.sin(s.ry) * 6, z: s.z + Math.cos(s.ry) * 6 }; push('shop' + i, q.x, 4, q.z, SHOPS[s.kind].name, [{ label: 'Shop', fn: () => bus.emit('openShop', i) }], 12); });
   if (G.traderDay && W.trader) push('trader', W.trader.x, 4, W.trader.z, 'Pelt Trader', [{ label: 'Trade', fn: () => bus.emit('openTrade') }], 15);
   bioTargets(push, sackCount, removeFromSack, act); extraTargets(push, sackCount, removeFromSack, act);
+  if (held() === 'build_hammer') for (const b of G.builds.values()) { const r = RECIPES.find((x) => x.id === b.t && x.cat); if (!r) continue; push('hb' + b.id, b.x, 3, b.z, r.name, [{ label: 'Turn', fn: () => act({ a: 'rotB', id: b.id }) }, { label: 'Move', fn: () => act({ a: 'moveB', id: b.id }) }, { label: 'Remove', fn: () => act({ a: 'demolish', id: b.id }) }], 10); }
   // builds
   for (const b of G.builds.values()) {
     if (b.t === 'crockpot') { const n = sackCount((t) => ITEMS[t].food && !ITEMS[t].hot); const acts = []; if (G.pot.length < 3 && n) acts.push({ label: `Add food (${G.pot.length}/3)`, fn: () => { const t = removeFromSack((x) => ITEMS[x].food && !ITEMS[x].hot); if (t) act({ a: 'pot', t }); } }); push('pot', b.x, 4, b.z, G.pot.length >= 3 ? 'Crock Pot (cooking...)' : 'Crock Pot', acts, 11); }
@@ -229,7 +230,7 @@ let lockT = 0;
 function meleeTargets(range, arc, max) {
   const res = [];
   for (const e of G.ents.values()) {
-    if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader') continue;
+    if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader' || e.pet) continue;
     const dx = e.x - P.pos.x, dz = e.z - P.pos.z, d = Math.hypot(dx, dz), r = (ENEMIES[e.t]?.r || 1.4);
     if (d - r > range || (e.y || 0) > 7) continue;
     res.push({ e, d, dx, dz });
@@ -250,7 +251,7 @@ function aimDir(range) {
     if (!tgt) tgt = { x: cx + dx * 200, y: cy + dy * 200, z: cz + dz * 200 };
   } else {
     const fwx = P.look.x, fwz = P.look.z, fl = Math.hypot(fwx, fwz) || 1; let bs = 0.82;
-    for (const e of G.ents.values()) { if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader' || e.t === 'bunny' && false) continue; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d > range || d < 0.5) continue; const dot = (dx * fwx + dz * fwz) / (d * fl) - d / range * 0.12; if (dot > bs) { bs = dot; tgt = { x: e.x, y: 2.6, z: e.z }; } }
+    for (const e of G.ents.values()) { if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader' || e.pet) continue; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d > range || d < 0.5) continue; const dot = (dx * fwx + dz * fwz) / (d * fl) - d / range * 0.12; if (dot > bs) { bs = dot; tgt = { x: e.x, y: 2.6, z: e.z }; } }
     if (!tgt) tgt = P.firstPerson ? { x: o.x + P.look.x * 100, y: o.y + P.look.y * 100, z: o.z + P.look.z * 100 } : { x: o.x + fwx / fl * 100, y: o.y - 1, z: o.z + fwz / fl * 100 };
   }
   let dx = tgt.x - o.x, dy = tgt.y - o.y, dz = tgt.z - o.z; const l = Math.hypot(dx, dy, dz) || 1;
@@ -260,7 +261,7 @@ function rayHitEnt(o, dx, dy, dz, range) {
   let bt = Math.min(range, phys.raycast(o.x, o.y, o.z, dx, dy, dz, range, false, 'cage')), hit = null;
   if (dy < 0) bt = Math.min(bt, -o.y / dy);
   for (const e of G.ents.values()) {
-    if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader') continue;
+    if (e.st === ST.DEAD || e.t === 'kid' || e.t === 'trader' || e.pet) continue;
     const r = (ENEMIES[e.t]?.r || 1.4) * 1.25 + 0.5, h = (e.y || 0) + (ENEMIES[e.t]?.boss ? 6 : e.t === 'stalker' ? 5 : e.t === 'bear' ? 3 : 2.4);
     const ex = e.x - o.x, ey = h - o.y, ez = e.z - o.z, t = ex * dx + ey * dy + ez * dz; if (t < 0 || t > bt) continue;
     const px = o.x + dx * t - e.x, py = (o.y + dy * t - h) * 0.55, pz = o.z + dz * t - e.z;
@@ -327,6 +328,14 @@ export function usePrimary(pressed) {
     case 'heal': if (!pressed) return; if (Me.hp >= maxHp()) { toast('You are at full health'); Me.useCd = 0.4; return; } Me.healT = d.use * (cls().heal || 1); Me.healId = id; bus.emit('mySwing', 'use', Me.healT); break;
     case 'food': if (!pressed) return; Me.useCd = 0.5; takeOne(id); eat(id); changed(); break;
     case 'sack': if (pressed && input.touch) { /* nothing: tapping items stores them */ } break;
+    case 'flute': {
+      if (!pressed) return; Me.useCd = 0.6;
+      let best = null, bd = 18; for (const e of G.ents.values()) { const ed = ENEMIES[e.t]; if (!ed || e.pet || e.st === ST.DEAD || ed.boss || ed.immortal || ed.human || e.t === 'kid') continue; const d = dist(P.pos.x, P.pos.z, e.x, e.z); if (d < bd) { bd = d; best = e; } }
+      if (!best) { toast('Play the flute next to an animal', 'bad'); sfx('click'); return; }
+      const ed = ENEMIES[best.t]; if (!ed.passive && best.hp > best.maxHp * 0.5) { toast(`${ed.name} is too wild. Hurt it to half health first.`, 'bad'); return; }
+      faceTo(best.x, best.z); bus.emit('mySwing', 'use', 2.4); sfx('levelup', 0.35, 1.8); startProgress('tame' + best.id, 2.4, () => act({ a: 'tame', id: best.id }), { x: best.x, y: 4, z: best.z }); break;
+    }
+    case 'hammer': if (pressed) { toast('Walk up to something you built: Move, Turn or Remove it. Build pieces at the bench.'); Me.useCd = 1; } break;
     case 'rod': if (!pressed) return; Me.useCd = 0.3; if (Me.fish) { if (Me.fish.phase === 'wait') stopFishing(); return; } startFishing(P, d, cls()); break;
     case 'armor': if (pressed) { toast(`${d.name} is worn while it sits in your hotbar.`); Me.useCd = 0.6; } break;
   }
@@ -374,7 +383,7 @@ export function updateInv(dt) {
   }
   updateGhost();
 }
-function placeSpot() { const a = Me.placing; const fx_ = Math.sin(P.yaw), fz_ = Math.cos(P.yaw), box = BUILD_BOX[a.id] || [6, 6, 3], off = Math.max(box[0], box[1]) * 0.5 + 5; return { x: P.pos.x + fx_ * off, z: P.pos.z + fz_ * off }; }
+function placeSpot() { const a = Me.placing, r = RECIPES.find((x) => x.id === a.id) || {}; const fx_ = Math.sin(P.yaw), fz_ = Math.cos(P.yaw), b0 = BUILD_BOX[a.id], box = b0 ? (Array.isArray(b0[0]) ? [10, 10, 3] : b0) : [6, 6, 3], off = Math.max(box[0], box[1]) * 0.5 + 5; let x = P.pos.x + fx_ * off, z = P.pos.z + fz_ * off; if (r.cat === 'build') { x = Math.round(x / 5) * 5; z = Math.round(z / 5) * 5; a.ry = Math.round(a.ry / (Math.PI / 2)) * (Math.PI / 2); } else if (r.cat === 'furn') { x = Math.round(x); z = Math.round(z); } return { x, z }; }
 function updateGhost() {
   const a = Me.placing;
   if (!a) { if (ghost) { scene.remove(ghost); ghost = null; ghostId = null; } return; }
@@ -384,7 +393,7 @@ function updateGhost() {
   ghost.traverse((o) => { if (o.isMesh) o.material.color.set(a.ok ? 0x66ff88 : 0xff5555); });
 }
 export function confirmPlace() { const a = Me.placing; if (!a) return; if (!a.ok) { toast('Cannot build there', 'bad'); return; } act({ a: 'place', t: a.id, x: a.x, z: a.z, ry: a.ry }); Me.placing = null; changed(); }
-export function rotatePlace() { if (Me.placing) Me.placing.ry += Math.PI / 4; }
+export function rotatePlace() { if (Me.placing) { const r = RECIPES.find((x) => x.id === Me.placing.id) || {}; Me.placing.ry += r.cat === 'build' ? Math.PI / 2 : Math.PI / 4; } }
 
 // ------------------------------------------------------------------ free revive: one per player every few hours (real time)
 export function freeReviveLeft() { return Math.max(0, (Me.freeReviveAt || 0) + C.FREE_REVIVE_HOURS * 3600e3 - Date.now()); }

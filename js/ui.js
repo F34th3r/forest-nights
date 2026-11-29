@@ -6,6 +6,7 @@ import { $, el, fmtTime, clamp, dist } from './util.js';
 import { itemModel, heldModel, hasHeld } from './items3d.js';
 import { makeBuild } from './props.js';
 import { bioAt } from './biomes.js';
+import { BADGES, badgeProgress } from './badges.js';
 import { forgeCost, tryForge, nearestBoss, flameInfo, FORGE } from './extra.js';
 import { ENEMIES as ENEMIES_ } from './config.js';
 import { Avatar } from './avatar.js';
@@ -181,6 +182,8 @@ export function hideAll() { for (const id of [...open]) hide(id); }
 let selRecipe = null;
 const ICO = { w: '<i class="ci log"></i>', s: '<i class="ci screw"></i>', g: '<i class="ci gem"></i>', f: '<i class="ci fgem"></i>' };
 function costHtml(r, b = G.bench) { const p = []; const have = { w: b.wood, s: b.scrap, g: b.gems, f: b.fgems }; for (const k of ['w', 's', 'g', 'f']) if (r[k]) p.push(`<span class="cp ${k} ${have[k] < r[k] ? 'no' : ''}">${ICO[k]}${r[k]}</span>`); return p.join(''); }
+let craftTab = 'craft';
+setTimeout(() => { for (const bt of document.querySelectorAll('#craftTabs button')) bt.onclick = () => { craftTab = bt.dataset.tab; selRecipe = null; for (const x of document.querySelectorAll('#craftTabs button')) x.classList.toggle('on', x === bt); renderCraft(); sfx('ui'); }; }, 0);
 function renderCraft() {
   if (!open.has('craftPanel')) return;
   const b = G.bench;
@@ -192,7 +195,7 @@ function renderCraft() {
   if (up) { const ub = el('button', 'btn gold', `Upgrade to Tier ${b.tier + 1} <span class="cost" style="display:inline-flex;margin-left:8px;gap:6px">${costHtml(up)}</span>`); ub.disabled = !canPay(up); ub.onclick = () => { act({ a: 'benchUp' }); sfx('confirm'); }; tiers.appendChild(ub); }
   const grid = $('craftGrid'); grid.innerHTML = '';
   for (const r0 of RECIPES) {
-    if (r0.tier > b.tier + 1) continue; const r = costFor(r0, Me.cls);
+    if (r0.tier > b.tier + 1 || (r0.cat || 'craft') !== craftTab) continue; const r = costFor(r0, Me.cls);
     const done = r.once && (G.unlocked[r.id] || G.built[r.id]);
     const c = el('div', 'recipe' + (r.tier > b.tier ? ' locked' : '') + (done ? ' done' : '') + (selRecipe === r.id ? ' sel' : ''), `<img src="${icons['r_' + r.id]}" draggable="false"><div class="nm">${r.name}</div><div class="cost">${r.tier > b.tier ? 'Tier ' + r.tier : costHtml(r)}</div>`);
     c.onclick = () => { selRecipe = r.id; renderCraft(); sfx('ui'); };
@@ -203,7 +206,7 @@ function renderCraft() {
     const done = r.once && (G.unlocked[r.id] || G.built[r.id]), locked = r.tier > b.tier;
     info.innerHTML = `<div class="grow"><b>${r.name}</b>${r.desc}</div>`;
     const btn = el('button', 'btn green', done ? 'Built' : locked ? 'Locked' : 'Craft'); btn.disabled = done || locked || !canPay(r) || !!Me.placing;
-    btn.onclick = () => { act({ a: 'craft', id: r.id }); sfx('build'); if (r.place) hide('craftPanel'); };
+    btn.onclick = () => { act({ a: 'craft', id: r.id }); sfx('build'); if (r.place) hide('craftPanel'); else if (r.give) toast(`${r.name} is ready next to the bench`, 'good'); };
     info.appendChild(btn);
   } else info.innerHTML = '<div class="grow">Grind Logs and scrap in the Grinder, then pick something to build.</div>';
 }
@@ -311,6 +314,7 @@ export function initUI(h) {
   tap('btnMap', toggleMap); $('mapClose').onclick = () => hide('mapPanel');
   $('btnHelp').onclick = () => { hide('pausePanel'); show('helpPanel'); }; $('btnHelp2').onclick = () => { $('helpPanel').style.zIndex = 30; show('helpPanel'); };
   $('btnCredits').onclick = () => { $('creditsPanel').style.zIndex = 30; show('creditsPanel'); };
+  $('btnBadges').onclick = () => { renderBadges(); show('badgesPanel'); };
   $('btnLeave').onclick = () => h.leave(); $('btnOverLeave').onclick = () => h.leave(); $('btnRetry').onclick = () => h.retry();
   $('btnCopy').onclick = async () => { const link = inviteLink(); try { if (navigator.share && input.touch) await navigator.share({ title: GAME_TITLE, text: 'Join my camp!', url: link }); else { await navigator.clipboard.writeText(link); toast('Invite link copied', 'good'); } } catch (e) { prompt('Copy this link', link); } };
   tap('btnFreeRevive', () => inv.useFreeRevive()); $('btnOverRevive').onclick = () => inv.useFreeRevive();
@@ -395,6 +399,11 @@ export function initMenu(h) {
   $('btnContinue').onclick = () => { name(); status('Opening your camp...'); h.cont().catch((e) => status(e.message || String(e))); };
   $('btnExport').onclick = () => h.exportCurrent();
   const j = new URLSearchParams(location.search).get('join'); if (j) { $('codeInput').value = j.toUpperCase().slice(0, 6); status('Invite code filled in. Pick your camper and press Join.'); }
+}
+export function renderBadges() {
+  const list = $('badgeList'); list.innerHTML = ''; let got = 0;
+  for (const b of BADGES) { const ok = !!(Me.badges || {})[b.id]; if (ok) got++; list.appendChild(el('div', 'badge' + (ok ? ' got' : ''), `<span class="bi">${ok ? '★' : '☆'}</span><div><b>${b.name}</b><small>${b.desc}${!ok && b.stat ? ' · ' + badgeProgress(b) : ''}</small></div><span class="gem">+${b.gems}</span>`)); }
+  $('badgeCount').textContent = `${got} / ${BADGES.length}`;
 }
 export function showMenu(v) { $('menu').classList.toggle('hidden', !v); $('hud').classList.toggle('hidden', v); document.body.classList.toggle('ingame', !v); input.locked = v; }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

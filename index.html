@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="assets/img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script src="pwa.js" defer></script>
-<link rel="stylesheet" href="style.ff38abd167.css">
+<link rel="stylesheet" href="style.047c9b8d66.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -72,6 +72,7 @@
   <div class="panel wide">
     <div class="panelHead"><h2 id="craftTitle">Crafting Bench</h2><div id="craftRes"></div><button class="xbtn small" data-close="craftPanel">X</button></div>
     <div id="craftTiers"></div>
+    <div id="craftTabs"><button data-tab="craft" class="on">Crafting</button><button data-tab="build">Building</button><button data-tab="furn">Furniture</button></div>
     <div id="craftGrid"></div>
     <div id="craftInfo"></div>
   </div>
@@ -126,7 +127,7 @@
 <div id="menu">
   <div id="menuShade"></div>
   <div id="menuInner">
-    <div id="logo"><span class="l1">EMBERWOOD</span><span class="l2">keep the fire alive · find the lost kids · survive 99 days</span></div>
+    <div id="logo"><span class="l1">EMBERWOOD</span><span class="l2">the lobby · keep the fire alive · find the lost kids · survive 99 nights</span></div>
     <div id="menuCols">
       <div class="card" id="cardChar">
         <h3>Your camper</h3>
@@ -141,7 +142,7 @@
         <button class="btn big" id="btnWorlds">My worlds <span id="worldCount"></span></button>
         <div class="joinRow"><input id="codeInput" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn big" id="btnJoin">Join</button></div>
         <div id="menuStatus"></div>
-        <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnCredits">Credits</button><span class="link" id="verLabel" style="text-decoration:none"></span></div>
+        <div class="smallRow"><button class="link" id="btnHelp2">How to play</button><button class="link" id="btnBadges">Badges</button><button class="link" id="btnCredits">Credits</button><span class="link" id="verLabel" style="text-decoration:none"></span></div>
       </div>
     </div>
   </div>
@@ -161,10 +162,12 @@
   <div id="worldList"></div>
   <p class="sub">Worlds with friends are saved on everyone's device. Whoever opens one first hosts it with the same code, so you can always come back to it.</p>
 </div></div>
+<div id="badgesPanel" class="overlay hidden overMenu"><div class="panel wide"><div class="panelHead"><h2>Badges</h2><span id="badgeCount" class="coins"></span><button class="xbtn small" data-close="badgesPanel">X</button></div><p class="sub">Every badge pays out gems once. Spend gems on classes in the lobby.</p><div id="badgeList"></div></div></div>
+<div id="ending" class="hidden"><div id="endInner"><div id="endLines"></div><div id="endBtns" class="hidden"><button class="btn big green" id="endKeep">Keep surviving</button><button class="btn big" id="endLobby">Back to the lobby</button></div></div></div>
 <div id="creditsPanel" class="overlay hidden"><div class="panel wide"><div class="panelHead"><h2>Credits</h2><button class="xbtn small" data-close="creditsPanel">X</button></div><div class="help" id="creditsText"></div></div></div>
 <div id="loading"><div id="loadBox"><div class="l1">EMBERWOOD</div><div id="loadTrack"><i id="loadFill"></i></div><div id="loadText">Lighting the fire...</div></div></div>
 <div id="rotate"><div>Turn your phone sideways</div></div>
 <script src="lib/peerjs.min.js?v=1.5.5"></script>
-<script type="module" src="app.ba5fa8c4c9.js"></script>
+<script type="module" src="app.b29fdf01d8.js"></script>
 </body>
 </html>

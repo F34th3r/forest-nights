@@ -66,7 +66,7 @@ export function updatePlayer(dt, st) {
   // integrate + collide
   const p = P.pos, prevY = p.y;
   p.x += P.vel.x * dt; p.z += P.vel.z * dt; p.y += P.vel.y * dt;
-  phys.resolve(p, P.radius, p.y, P.height);
+  phys.resolve(p, P.radius, P.onGround ? Math.max(p.y, prevY) : p.y, P.height);
   // world edge = fog wall
   const lim = W.fogR - 2.5, pr = Math.hypot(p.x, p.z);
   if (pr > lim) { p.x *= lim / pr; p.z *= lim / pr; }

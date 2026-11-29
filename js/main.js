@@ -19,6 +19,8 @@ import { itemModel } from './items3d.js';
 import { initWeather, updateWeather, meteorFx, snapWeather, wxDebug } from './weather.js';
 import { updateBiomeVisuals, bioVis, BIO_NAME } from './biomes.js';
 import { initExtra, ANVIL_POS, flameInfo } from './extra.js';
+import { initBadges } from './badges.js';
+import { Avatar } from './avatar.js';
 import { $, clamp, lerp, damp, isTouch, dist } from './util.js';
 
 const canvas = $('c');
@@ -112,6 +114,30 @@ function arcFx(obj, ax, ay, az, bx, by, bz, dur, h) {
   scene.add(obj); let t = 0;
   fx.push({ update(dt) { t += dt / dur; const k = Math.min(1, t); obj.position.set(lerp(ax, bx, k), lerp(ay, by, k) + Math.sin(k * Math.PI) * h, lerp(az, bz, k)); obj.rotation.x += dt * 6; if (k >= 1) { scene.remove(obj); return false; } return true; } });
 }
+// ------------------------------------------------------------------ day 99: the ending
+let cine = null;
+function startEnding() {
+  if (cine) return; ui.hideAll(); input.locked = true; sfx('levelup'); music('music_menu');
+  const kids = kidsSaved(), L = Me.life || {}, lines = [['Day 99', ''], ['The fog lifts from the forest...', ''], [kids === 4 ? 'All four lost kids are home, safe by the fire.' : `${kids} of the lost kids made it home.`, ''], ['You survived 99 nights in the forest.', ''],
+    [`${G.day} days · ${L.chop || 0} trees chopped · ${L.kills || 0} creatures defeated · ${L.fish || 0} fish caught`, 'small'], ['Thank you for playing Emberwood!', '']];
+  const box = $('endLines'); box.innerHTML = ''; $('ending').classList.remove('hidden'); $('endBtns').classList.add('hidden');
+  lines.forEach(([t, c], i) => { const d = document.createElement('div'); d.textContent = t; if (c) d.className = c; box.appendChild(d); setTimeout(() => { for (const x of box.children) if (x !== d && !x.classList.contains('small')) x.classList.remove('on'); d.classList.add('on'); if (i === lines.length - 1) setTimeout(() => $('endBtns').classList.remove('hidden'), 1500); }, 600 + i * 2600); });
+  cine = { t: 0 };
+  $('endKeep').onclick = () => { $('ending').classList.add('hidden'); cine = null; input.locked = false; music(G.night ? 'music_night' : 'music_day'); toast('Endless forest: how long can you last?', 'gold'); };
+  $('endLobby').onclick = () => handlers.leave();
+}
+function updateEnding(dt) {
+  if (!cine) return; cine.t += dt; const k = Math.min(1, cine.t / 16), a = 0.6 + cine.t * 0.12, r = 70 - k * 30;
+  camera.position.set(Math.cos(a) * r, 14 + k * 26, Math.sin(a) * r); camera.lookAt(0, 6, 0);
+  cine.fw = (cine.fw || 0) - dt; if (cine.fw <= 0) { cine.fw = 0.45; const aa = Math.random() * 6.28, rr = 10 + Math.random() * 25, c = [0xffd23c, 0xff6ab0, 0x7ad7ff, 0x8fe86a][Math.floor(Math.random() * 4)]; const x = Math.cos(aa) * rr, z = Math.sin(aa) * rr, y = 30 + Math.random() * 15; burst(x, y, z, c, 18, 30, 0.5); flash(x, y, z, c, 22, 0.3); sfxAt('impact', x, z, 0.3, 1.8, 300); }
+}
+// ------------------------------------------------------------------ lobby: your camper waits by the fire on the start screen
+let lobbyAv = null, lobbySkin = '';
+function updateLobby(dt) {
+  if (!menuMode) { if (lobbyAv) lobbyAv.root.visible = false; return; }
+  if (!lobbyAv || lobbySkin !== Me.skin || !lobbyAv.root.parent) { if (lobbyAv) scene.remove(lobbyAv.root); lobbyAv = new Avatar(Me.skin || 'a'); lobbySkin = Me.skin; lobbyAv.root.position.set(9, 0, 7); lobbyAv.root.rotation.y = Math.atan2(-9, -7); scene.add(lobbyAv.root); }
+  lobbyAv.root.visible = true; lobbyAv.update(dt, { speed: 0, onGround: true, sit: true });
+}
 function floatText(x, y, z, text, color) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'); g.font = "400 44px 'Gochi Hand', cursive"; g.textAlign = 'center'; g.lineWidth = 7; g.strokeStyle = '#111'; g.strokeText(text, 128, 46); g.fillStyle = color; g.fillText(text, 128, 46);
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthTest: false, fog: false })); s.scale.set(9, 2.25, 1); s.position.set(x, y, z); scene.add(s);
@@ -128,6 +154,8 @@ function wireFx() {
     else if (f.k === 'saw') { sawT = f.t; if (bioVis.sawmill) sfxAt('grind', bioVis.sawmill.position.x, bioVis.sawmill.position.z, 0.9, 1.3); }
     else if (f.k === 'bless') { for (let i = 0; i < 3; i++) burst(f.x, 4 + i, f.z, [0xff7ad9, 0x7ad7ff, 0xfff2a0][i], 8, 14, 0.3); sfxAt('levelup', f.x, f.z, 0.6, 1.4); if (f.pid === G.myId) { Me.hp = inv.maxHp(); Me.hunger = Math.min(C.HUNGER, Me.hunger + 40); Me.warm = 100; P.boostT = 8; toast('The fairies bless you: healed, fed and fast for a while!', 'good'); } }
     else if (f.k === 'meteor') meteorFx(f.x, f.z, fx, burst);
+    else if (f.k === 'tamed') { for (let i = 0; i < 3; i++) later(i * 0.2, () => burst(f.x, 4 + i, f.z, 0xff6ab0, 6, 10, 0.3)); sfxAt('levelup', f.x, f.z, 0.6, 1.6); bus.emit('tamed', f.pid); }
+    else if (f.k === 'poof') { burst(f.x, 2, f.z, 0xc98a58, 12, 18, 0.5); sfxAt('treefall', f.x, f.z, 0.4, 1.6); }
     else if (f.k === 'ring') ringFx(f.x, f.z, f.r, f.t || 1, 0x9fe4ff);
     else if (f.k === 'slam') { burst(f.x, 1, f.z, 0xdfe8ef, 18, 30, 0.7); ringFx(f.x, f.z, f.r, 0.35, 0xffffff, true); sfxAt('impact', f.x, f.z, 1, 0.5, 300); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 60) P.shake = Math.max(P.shake, 1.2 - d / 60); }
     else if (f.k === 'iceball') { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 0), new THREE.MeshBasicMaterial({ color: 0xa8dcf4 })); arcFx(b, f.x, 16, f.z, f.tx, 0.5, f.tz, 1.1, 22); sfxAt('swing', f.x, f.z, 0.8, 0.5); ringFx(f.tx, f.tz, 6, 1.1, 0x9fe4ff); }
@@ -158,7 +186,7 @@ function wireFx() {
   bus.on('gems', (n) => { if (n > 1) toast(`+${n} gems`, 'gold'); });
   bus.on('down', () => { music('music_night'); });
   bus.on('over', () => { ui.hideAll(); $('overTitle').textContent = 'Everyone is down'; $('overText').textContent = `The forest took the camp on Day ${G.day}.`; $('btnRetry').classList.toggle('hidden', !isHost()); ui.show('overPanel'); });
-  bus.on('win', () => { ui.splash('Day 99!', 'you survived the forest'); sfx('levelup'); toast('You can keep playing. How long can you last?', 'gold'); });
+  bus.on('win', () => startEnding());
   bus.on('unover', () => { ui.hide('overPanel'); });
   bus.on('hostLost', () => { ui.hideAll(); $('overTitle').textContent = 'Connection lost'; $('overText').textContent = 'The host left or the connection dropped.'; $('btnRetry').classList.add('hidden'); ui.show('overPanel'); });
   bus.on('autosave', () => saveGame(false));
@@ -307,7 +335,7 @@ function frame() {
   if (G.started && !menuMode) {
     const steps = window.__fast || 1;
     for (let si = 0; si < steps; si++) sim(dt);
-    updateCamera(dt);
+    updateCamera(dt); updateEnding(dt);
     const me = G.players.get(G.myId);
     if (me && me.av) me.av.setVisible(P.camDist > 1.3);
     setListener(P.pos.x, P.pos.z);
@@ -323,7 +351,7 @@ function frame() {
   updatePlayers(dt, nightK > 0.5);
   updateEntVisuals(dt, camInfo);
   updateLogicVisuals(dt, time, camInfo);
-  updateWorld(dt, camInfo, viewDist); updateBiomeVisuals(dt, time, camInfo); if (bioVis.sawmill) { sawT -= dt; bioVis.sawmill.userData.update(dt, sawT > 0); }
+  updateLobby(dt); updateWorld(dt, camInfo, viewDist); updateBiomeVisuals(dt, time, camInfo); if (bioVis.sawmill) { sawT -= dt; bioVis.sawmill.userData.update(dt, sawT > 0); }
   updateEnv(dt);
   if (G.started && !menuMode) { ui.updateHUD(dt); ui.tickPanels(dt); }
   renderer.render(scene, camera);
@@ -348,7 +376,7 @@ async function boot() {
   ui.setLoad(0.85, 'Lighting the fire...');
   await new Promise((r) => setTimeout(r, 30));
   ui.renderIcons(renderer);
-  initLogic(scene); inv.initInv(scene); initWeather(scene); initExtra(scene); initInput($('touch')); wireFx();
+  initLogic(scene); inv.initInv(scene); initWeather(scene); initExtra(scene); initBadges(); initInput($('touch')); wireFx();
   ui.initUI(handlers); ui.initMenu(handlers);
   resetState((Math.random() * 1e9) | 0, 'solo');
   migrateOld();

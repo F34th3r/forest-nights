@@ -1,5 +1,5 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {
@@ -144,6 +144,8 @@ export const ITEMS = {
   meteor_axe:  { name: 'Meteor Axe', kind: 'tool', hot: 1, dmg: 52, tree: 140, cd: 0.42, range: 9.5, tier: 2.5 },
   frost_armor: { name: 'Frost Armor', kind: 'armor', hot: 1, dr: 0.35, warm: 0.5, tier: 3 },
   ammo_arrow:  { name: 'Arrows', kind: 'ammo', n: 12 },
+  build_hammer: { name: 'Building Hammer', kind: 'hammer', hot: 1, tier: 0 },
+  taming_flute: { name: 'Taming Flute', kind: 'flute', hot: 1, tier: 0 },
   // ---------------- corrupted gear (Corrupted Chests): strong, but it bites back ----------------
   void_blade: { name: 'Void Blade', kind: 'melee', hot: 1, dmg: 72, cd: 0.5, range: 11.5, tier: 3, cursed: 2 },
   void_axe:   { name: 'Void Axe', kind: 'tool', hot: 1, dmg: 50, tree: 95, cd: 0.4, range: 9.5, tier: 2.6, cursed: 1 },
@@ -198,6 +200,31 @@ export const RECIPES = [
   { id: 'respawn_capsule', name: 'Respawn Capsule', tier: 5, s: 40, w: 40, f: 1, once: 1, place: 1, desc: 'Fallen players come back at dawn with full health.' },
   { id: 'time_machine', name: 'Temporal Accelerometer', tier: 5, s: 40, w: 40, f: 1, once: 1, place: 1, desc: 'Once per day: skip the coming night.' },
 ];
+// tools you make at the bench (they drop next to it)
+RECIPES.push(
+  { id: 'build_hammer', name: 'Building Hammer', tier: 1, w: 3, give: 1, desc: 'Hold it to move, turn or take down what you built. Building pieces snap to a grid.' },
+  { id: 'taming_flute', name: 'Taming Flute', tier: 2, w: 6, s: 4, give: 1, desc: 'Play it next to a hurt animal (or any bunny or fox) to make it your pet.' },
+);
+// building pieces (cat: build) and furniture (cat: furn): placed like other builds, as many as you like
+const P_ = (cat, id, name, tier, w, s, desc) => ({ id, name, tier, w, s, cat, place: 1, desc });
+RECIPES.push(
+  P_('build', 'wood_floor', 'Wood Floor', 1, 4, 0, 'A 10x10 floor tile.'), P_('build', 'wood_wall', 'Wood Wall', 1, 6, 0, 'A 10 wide wall.'), P_('build', 'wall_door', 'Doorway', 1, 6, 0, 'A wall with a doorway.'),
+  P_('build', 'wall_window', 'Window Wall', 2, 6, 1, 'A wall with a glass window.'), P_('build', 'fence', 'Fence', 1, 3, 0, 'A low picket fence.'), P_('build', 'fence_gate', 'Fence Gate', 1, 3, 0, 'An open gate.'),
+  P_('build', 'pillar', 'Stone Pillar', 2, 2, 2, 'A tall pillar.'), P_('build', 'stairs', 'Stairs', 2, 8, 0, 'Walk up onto a platform.'), P_('build', 'platform', 'Platform', 2, 12, 0, 'A raised 10x10 deck. Pair it with stairs.'),
+  P_('build', 'roof', 'Roof', 2, 6, 0, 'Covers a 10x10 room.'),
+  P_('furn', 'table', 'Table', 1, 4, 0, 'A wooden table.'), P_('furn', 'f_chair', 'Chair', 1, 2, 0, 'Have a seat.'), P_('furn', 'stool', 'Stool', 1, 1, 0, 'A small stool.'),
+  P_('furn', 'bench_f', 'Park Bench', 1, 3, 1, 'A bench.'), P_('furn', 'rug', 'Rug', 1, 2, 0, 'A cosy rug.'), P_('furn', 'plant_pot', 'Potted Plant', 1, 2, 0, 'Green and happy.'),
+  P_('furn', 'flower_bed', 'Flower Bed', 1, 3, 0, 'Colourful flowers.'), P_('furn', 'barrel_f', 'Barrel', 1, 2, 1, 'A sturdy barrel.'), P_('furn', 'crate_f', 'Crate', 1, 2, 0, 'A wooden crate.'),
+  P_('furn', 'picnic_table', 'Picnic Table', 1, 5, 0, 'Lunch outside.'), P_('furn', 'sign_post', 'Sign Post', 1, 2, 0, 'Points the way.'), P_('furn', 'mailbox', 'Mailbox', 1, 1, 1, 'You have mail?'),
+  P_('furn', 'scarecrow', 'Scarecrow', 1, 3, 0, 'Keeps the crows off the farm.'), P_('furn', 'pumpkin_lantern', 'Pumpkin Lantern', 1, 2, 0, 'Glows at night.'),
+  P_('furn', 'sofa', 'Sofa', 2, 6, 1, 'A comfy sofa.'), P_('furn', 'armchair', 'Armchair', 2, 4, 1, 'A soft armchair.'), P_('furn', 'bookshelf', 'Bookshelf', 2, 6, 0, 'Full of old books.'),
+  P_('furn', 'painting', 'Painting', 2, 2, 1, 'A pretty lake view.'), P_('furn', 'floor_lamp', 'Floor Lamp', 2, 2, 2, 'Glows at night.'), P_('furn', 'lantern_post', 'Lantern Post', 2, 2, 3, 'A tall glowing lantern.'),
+  P_('furn', 'fairy_lights', 'Fairy Lights', 2, 3, 2, 'Colourful lights on a string.'), P_('furn', 'hammock', 'Hammock', 2, 4, 1, 'Swing and relax.'), P_('furn', 'bunk_bed', 'Bunk Bed', 2, 8, 1, 'Just for show: real beds are in Crafting.'),
+  P_('furn', 'wardrobe', 'Wardrobe', 2, 6, 1, 'Somewhere for your coats.'), P_('furn', 'banner', 'Banner', 2, 2, 1, 'Fly your colours.'), P_('furn', 'snowman_f', 'Snowman', 2, 0, 1, 'He never melts.'),
+  P_('furn', 'fridge', 'Fridge', 3, 2, 6, 'Very cold. Very empty.'), P_('furn', 'stove', 'Stove', 3, 2, 6, 'Glows warmly.'), P_('furn', 'tv', 'TV', 3, 2, 6, 'Only shows static.'),
+  P_('furn', 'clock', 'Grandfather Clock', 3, 6, 2, 'Tick, tock.'), P_('furn', 'piano', 'Piano', 3, 8, 4, 'Plays a little tune.'), P_('furn', 'fountain', 'Fountain', 3, 2, 6, 'Splashing water.'),
+  P_('furn', 'statue', 'Statue', 3, 0, 8, 'A brave camper.'), P_('furn', 'totem', 'Totem Pole', 3, 8, 0, 'Carved with care.'), P_('furn', 'trophy', 'Wolf Trophy', 3, 2, 2, 'Proof you are the hunter.'), P_('furn', 'bear_rug', 'Bear Rug', 3, 2, 2, 'Soft and a little scary.'),
+);
 export const BEDS = ['old_bed', 'bed', 'good_bed', 'giant_bed'];
 // Anvil: costs come from the bench (w, s) plus materials carried in the sack (m)
 export const FORGE = [
@@ -297,6 +324,8 @@ export const CLASSES = [
   { id: 'gunslinger', name: 'Gunslinger', cost: 150, desc: 'Revolver with 36 rounds. Guns deal 30% more and reload faster.', kit: ['revolver'], ammo: { ammo_revolver: 36 }, ranged: 1.3, reload: 0.6 },
   { id: 'fisherman', name: 'Fisherman', cost: 15, desc: 'Starts with an Old Fishing Rod. Fish bite faster and are easier to reel in.', kit: ['old_rod'], fishing: 1 },
   { id: 'smith', name: 'Smith', cost: 60, desc: 'Starts with an Iron Sword. The anvil needs 1 less of every material.', kit: ['iron_sword'], forge: 1 },
+  { id: 'beastmaster', name: 'Beastmaster', cost: 40, desc: 'Starts with a Taming Flute. Up to 3 pets, and they hit 50% harder.', kit: ['taming_flute'], pets: 3, petK: 1.5 },
+  { id: 'architect', name: 'Architect', cost: 30, desc: 'Starts with a Building Hammer. Building pieces and furniture cost 40% less.', kit: ['build_hammer'], discount: { cats: ['build', 'furn'], k: 0.6 } },
   { id: 'monster_hunter', name: 'Monster Hunter', cost: 160, desc: 'Starts with a Rifle. 50% more damage against bosses.', kit: ['rifle'], ammo: { ammo_rifle: 12 }, bossK: 1.5 },
   { id: 'woodsman', name: 'Woodsman', cost: 150, desc: 'Starts with a Strong Axe. Trees drop lots of extra logs.', kit: ['strong_axe'], logs: 0.7, noOldAxe: 1 },
 ];

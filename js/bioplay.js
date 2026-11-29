@@ -86,7 +86,7 @@ function randIn(angle, w, r0, r1, pred) {
   return null;
 }
 export function bioPopulation(count, spawnEnt) {
-  const AK = ANIMK[G.cfg.animals ?? 1], fr = W.fogR, wild = (e) => e.guard == null && !e.raid;
+  const AK = ANIMK[G.cfg.animals ?? 1], fr = W.fogR, wild = (e) => e.guard == null && !e.raid && !e.pet;
   if (fr > BIO.rMin + 20) {
     const isS = (x, z) => bioAt(x, z) === 'snow', isJ = (x, z) => bioAt(x, z) === 'jungle';
     if (count('arctic_fox') < 4 * AK) { const p = randIn(BIO.snowA, BIO.w * 0.85, BIO.rMin + 10, 620, isS); if (p) spawnEnt('arctic_fox', p.x, p.z); }

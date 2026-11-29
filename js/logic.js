@@ -14,6 +14,7 @@ import { handleBio, applyBio, bioDawn, bioDusk, burnK, setBioHooks } from './bio
 import { ANVIL_POS } from './extra.js';
 import { isOwlNight, spawnOwl } from './bosses.js';
 import { makeAnvilStation } from './props2.js';
+import { lightFor } from './props3.js';
 import { FORGE, FLAMES } from './config.js';
 
 let scene; export const fx = [];        // running visual effects: {update(dt) -> bool}
@@ -39,11 +40,19 @@ function addItemVis(it, from) {
     fx.push({ update(dt) { t += dt / 0.42; const k = Math.min(1, t); o.position.set(sx + (ex - sx) * k, sy * (1 - k) + Math.sin(k * Math.PI) * 4.5, sz + (ez - sz) * k); o.rotation.y = (it.ry || 0) + (1 - k) * 5; return k < 1 && G.items.has(it.id); } });
   }
 }
+const CAMBLOCK = new Set(['wall', 'wood_wall', 'wall_window', 'wall_door', 'platform', 'pillar']);
+function addBuildCol(b) {
+  const box = PR.BUILD_BOX[b.t]; if (!box) return;
+  const ry = b.ry || 0, cam = CAMBLOCK.has(b.t);
+  if (Array.isArray(box[0])) b.col = box.map(([w, d, h, lx, lz, y0]) => { const q = loc(b, lx, lz); return phys.addBox(q.x, q.z, w, d, ry, h, { cam, tag: 'build', y0: y0 || 0 }); });
+  else b.col = phys.addBox(b.x, b.z, box[0], box[1], ry, box[2], { cam, tag: 'build' });
+}
+const dropCol = (b) => { if (Array.isArray(b.col)) b.col.forEach((c) => phys.removeCollider(c)); else phys.removeCollider(b.col); b.col = null; };
 function makeBuildVis(b) {
   const o = b.t === 'ptree' || b.t === 'sprout' ? plantedTree(b) : PR.makeBuild(b.t);
   o.position.set(b.x, 0, b.z); o.rotation.y = b.ry || 0; scene.add(o); b.obj = o;
-  const box = PR.BUILD_BOX[b.t];
-  if (box) b.col = phys.addBox(b.x, b.z, box[0], box[1], b.ry || 0, box[2], { cam: b.t === 'wall', tag: 'build' });
+  addBuildCol(b);
+  const lt = lightFor(b.t); if (lt) { o.add(lt); b.glow = lt; }
   if (b.t === 'ptree') b.col = phys.addCircle(b.x, b.z, 1.2, 30, { tag: 'tree' });
   if (b.t === 'torch') { const f = PR.torchFlame(); f.position.y = 9.2; o.add(f); b.flame = f; const l = new THREE.PointLight(0xffa040, 0, 60, 1.7); l.position.y = 11; o.add(l); b.light = l; }
   if (b.t === 'farm') o.userData.setGrown && o.userData.setGrown(true);
@@ -79,20 +88,20 @@ export function apply(ev) {
     case 'unlock': G.unlocked[ev.k] = true; bus.emit('unlock', ev.k); break;
     case 'grant': if (ev.by === G.myId) bus.emit('grant', ev.id); break;
     case 'build': { const b = ev.b; if (G.builds.has(b.id)) break; G.builds.set(b.id, b); makeBuildVis(b); G.built[b.t] = (G.built[b.t] || 0) + 1; if (!ev.quiet) { bus.emit('sfxAt', 'build', b.x, b.z); bus.emit('built', b); } break; }
-    case 'unbuild': { const b = G.builds.get(ev.id); if (b) { G.builds.delete(ev.id); scene.remove(b.obj); phys.removeCollider(b.col); G.built[b.t] = Math.max(0, (G.built[b.t] || 1) - 1); } break; }
-    case 'bstate': { const b = G.builds.get(ev.id); if (b) { Object.assign(b, ev.s); if (b.t === 'farm' && b.obj.userData.setGrown) b.obj.userData.setGrown(!!b.grown); } break; }
+    case 'unbuild': { const b = G.builds.get(ev.id); if (b) { G.builds.delete(ev.id); scene.remove(b.obj); dropCol(b); G.built[b.t] = Math.max(0, (G.built[b.t] || 1) - 1); } break; }
+    case 'bstate': { const b = G.builds.get(ev.id); if (b) { Object.assign(b, ev.s); if (ev.s.ry != null && b.obj) { b.obj.rotation.y = b.ry; if (b.t !== 'ptree') { dropCol(b); addBuildCol(b); } } if (b.t === 'farm' && b.obj.userData.setGrown) b.obj.userData.setGrown(!!b.grown); } break; }
     case 'treeHit': bus.emit('treeHit', ev.i, ev.b); break;
     case 'treeFall': {
       if (ev.b) { const b = G.builds.get(ev.b); if (b) { bus.emit('sfxAt', 'treefall', b.x, b.z); } break; }
       const t = W.trees[ev.i]; if (!t || !t.alive) break;
-      setTree(ev.i, false); G.deadTrees.set(ev.i, ev.n); fx.push(fallingTree(t, ev.dx, ev.dz)); bus.emit('sfxAt', 'treefall', t.x, t.z);
+      setTree(ev.i, false); G.deadTrees.set(ev.i, ev.n); if (ev.by === G.myId) bus.emit('chopped'); fx.push(fallingTree(t, ev.dx, ev.dz)); bus.emit('sfxAt', 'treefall', t.x, t.z);
       break;
     }
     case 'treeGrow': for (const i of ev.list) { setTree(i, true); G.deadTrees.delete(i); } break;
     case 'ent': { const d = ev.d; if (G.ents.has(d.id)) break; const e = { ...d }; G.ents.set(e.id, e); spawnVis(e); break; }
     case 'entHit': { const e = G.ents.get(ev.id); if (e) { e.hp = ev.hp; e.flash = 0.16; bus.emit('sfxAt', ev.imm ? 'clang' : 'hit', e.x, e.z); if (ev.imm) bus.emit('floatText', e.x, 9, e.z, 'IMMUNE', '#cfd6dd'); } break; }
     case 'entSt': { const e = G.ents.get(ev.id); if (e) { e.st = ev.st; e.animT = 0; if (ev.st === ST.ATTACK) bus.emit('entAttack', e); } break; }
-    case 'entDie': { const e = G.ents.get(ev.id); if (e) { e.st = ST.DEAD; e.hp = 0; e.deadT = 0; bus.emit('sfxAt', 'kill', e.x, e.z); if (ev.by === G.myId) Me.stats.kills++; } break; }
+    case 'entDie': { const e = G.ents.get(ev.id); if (e) { e.st = ST.DEAD; e.hp = 0; e.deadT = 0; bus.emit('sfxAt', 'kill', e.x, e.z); if (ev.by === G.myId) Me.stats.kills++; bus.emit('entKilled', e, ev.by === G.myId); } break; }
     case 'entGone': { const e = G.ents.get(ev.id); if (e) { removeVis(e); G.ents.delete(ev.id); } break; }
     case 'entUp': { const e = G.ents.get(ev.id); if (e) Object.assign(e, ev.s); break; }
     case 'chest': { G.chestsOpen.add(ev.id); const c = W.chests[ev.id]; if (c && c.mesh) { c.openK = 0.001; bus.emit('sfxAt', 'chest', c.x, c.z); } break; }
@@ -124,10 +133,10 @@ export function apply(ev) {
     case 'over': G.over = true; bus.emit('over'); break;
     case 'unover': G.over = false; bus.emit('unover'); break;
     case 'win': G.won = true; bus.emit('win'); break;
-    case 'fort': G.strongholdClear = true; toast('The Cultist Stronghold has fallen. The Ruby Chest is yours!', 'gold'); break;
+    case 'fort': G.strongholdClear = true; bus.emit('fortDown'); toast('The Cultist Stronghold has fallen. The Ruby Chest is yours!', 'gold'); break;
     case 'skip': G.skipNight = ev.on; break;
     case 'snap': loadSnap(ev.s); break;
-    case 'anvil': G.anvil = { ...ev.a }; if (stations.anvil) stations.anvil.userData.setParts(G.anvil); if (ev.done) { toast('The Anvil is complete! You can forge weapons now.', 'gold'); bus.emit('sfx', 'levelup'); } break;
+    case 'anvil': G.anvil = { ...ev.a }; if (stations.anvil) stations.anvil.userData.setParts(G.anvil); if (ev.done) { toast('The Anvil is complete! You can forge weapons now.', 'gold'); bus.emit('sfx', 'levelup'); bus.emit('anvilDone'); } break;
     case 'flame': G.flame = ev.f; bus.emit('flame', ev.f); if (ev.f && ev.f.k) toast(`${FLAMES[ev.f.k].name}: ${FLAMES[ev.f.k].desc}`, 'gold'); break;
     case 'bossDead': G.bossDead[ev.t] = true; break;
   }
@@ -157,7 +166,7 @@ function grind(t) {
   if (def.wood) b.wood += def.wood; else if (def.scrap) b.scrap += def.scrap; else if (def.gem) b.gems += 1; else if (def.fgem) b.fgems += 1; else return false;
   emit({ e: 'bench', b, ground: 1 }); return true;
 }
-export function costFor(r, clsId) { const pc = CLASSES.find((c) => c.id === clsId) || {}, d = pc.discount; if (!d || !(d.all || d.ids.includes(r.id))) return r; const o = { ...r }; for (const k of ['w', 's']) if (o[k]) o[k] = Math.max(1, Math.round(o[k] * d.k)); return o; }
+export function costFor(r, clsId) { const pc = CLASSES.find((c) => c.id === clsId) || {}, d = pc.discount; if (!d || !(d.all || (d.ids && d.ids.includes(r.id)) || (d.cats && d.cats.includes(r.cat)))) return r; const o = { ...r }; for (const k of ['w', 's']) if (o[k]) o[k] = Math.max(1, Math.round(o[k] * d.k)); return o; }
 const canPay = (c, b = G.bench) => (b.wood >= (c.w || 0)) && (b.scrap >= (c.s || 0)) && (b.gems >= (c.g || 0)) && (b.fgems >= (c.f || 0));
 const pay = (c) => ({ ...G.bench, wood: G.bench.wood - (c.w || 0), scrap: G.bench.scrap - (c.s || 0), gems: G.bench.gems - (c.g || 0), fgems: G.bench.fgems - (c.f || 0) });
 export { canPay };
@@ -186,12 +195,13 @@ export function handle(pid, a) {
       const r0 = RECIPES.find((x) => x.id === a.id); if (!r0) break; const r = costFor(r0, p.cls); if (r.tier > G.bench.tier || !canPay(r)) break;
       if (r.once && (G.unlocked[r.id] || G.built[r.id] || G.pending?.[r.id])) break;
       emit({ e: 'bench', b: pay(r) });
+      if (r.give) { const bp = stations.benchPos; later(0.4, () => spawnItems([r.id], bp.x + Math.sin(bp.ry) * 6, bp.z + Math.cos(bp.ry) * 6, 1, 3, 4)); break; }
       if (r.place) { (G.pending = G.pending || {})[r.id] = r.once ? pid : 0; emit({ e: 'grant', by: pid, id: r.id }); }
       else emit({ e: 'unlock', k: r.id });
       break;
     }
     case 'place': {
-      const b = { id: G.nextId++, t: a.t, x: +a.x.toFixed(2), z: +a.z.toFixed(2), ry: +a.ry.toFixed(2) };
+      const b = { id: G.nextId++, t: a.t, x: +a.x.toFixed(2), z: +a.z.toFixed(2), ry: +a.ry.toFixed(2), by: pid };
       if (a.t === 'farm') b.grown = true;
       emit({ e: 'build', b }); if (G.pending) delete G.pending[a.t];
       break;
@@ -202,7 +212,7 @@ export function handle(pid, a) {
       t.hp -= a.dmg;
       if (t.hp <= 0) {
         const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz) || 1;
-        emit({ e: 'treeFall', i: a.i, dx: dx / d, dz: dz / d, n: G.nights });
+        emit({ e: 'treeFall', i: a.i, dx: dx / d, dz: dz / d, n: G.nights, by: pid });
         const cls = CLASSES.find((c) => c.id === p.cls) || {};
         const logs = (t.big ? 7 : 3) + (cls.logs && rnd() < cls.logs ? 1 : 0), drops = Array(logs).fill('log');
         if (rnd() < 0.3) drops.push('sapling'); if (rnd() < 0.06 + (cls.apples || 0)) drops.push('apple');
@@ -248,6 +258,18 @@ export function handle(pid, a) {
     case 'fx': emit({ e: 'fx', ...a.f, by: pid }); break;
     case 'found': if (!G.kidFound[a.id]) emit({ e: 'kidFound', id: a.id }); break;
     case 'gave': emit({ e: 'item', it: newItem(a.t, a.x, a.z), from: { x: p.x, z: p.z, y: 3.5 } }); break;
+    case 'rotB': { const b = G.builds.get(a.id); if (b && RECIPES.find((r) => r.id === b.t && r.cat)) emit({ e: 'bstate', id: b.id, s: { ry: +(((b.ry || 0) + Math.PI / 2) % (Math.PI * 2)).toFixed(3) } }); break; }
+    case 'moveB': { const b = G.builds.get(a.id); if (!b || !RECIPES.find((r) => r.id === b.t && r.cat)) break; emit({ e: 'unbuild', id: b.id }); emit({ e: 'grant', by: pid, id: b.t }); break; }
+    case 'demolish': { const b = G.builds.get(a.id), r = b && RECIPES.find((x) => x.id === b.t && x.cat); if (!r) break; emit({ e: 'unbuild', id: b.id }); emit({ e: 'bench', b: { ...G.bench, wood: G.bench.wood + Math.floor((r.w || 0) / 2), scrap: G.bench.scrap + Math.floor((r.s || 0) / 2) } }); emit({ e: 'fx', k: 'poof', x: b.x, z: b.z }); break; }
+    case 'tame': {
+      const e = G.ents.get(a.id), def = e && ENEMIES[e.t], pc = CLASSES.find((c) => c.id === p.cls) || {};
+      if (!e || !def || e.pet || e.st === ST.DEAD || def.boss || def.immortal || def.human || e.guard != null || dist(p.x, p.z, e.x, e.z) > 20) break;
+      if (!def.passive && e.hp > e.maxHp * 0.5) { emit({ e: 'msg', text: `${def.name} is too wild. Hurt it first.`, cls: 'bad' }); break; }
+      let mine = 0; for (const x of G.ents.values()) if (x.pet === pid && x.st !== ST.DEAD) mine++;
+      if (mine >= (pc.pets || 2)) { emit({ e: 'msg', text: `${p.name} already has ${mine} pets.`, cls: 'bad' }); break; }
+      e.pet = pid; e.petK = pc.petK || 1; e.tgt = null; e.windup = 0; e.hp = e.maxHp; e.st = ST.IDLE;
+      emit({ e: 'entUp', id: e.id, s: { pet: pid, hp: e.hp } }); emit({ e: 'fx', k: 'tamed', x: e.x, z: e.z, pid }); emit({ e: 'msg', text: `${p.name} tamed a ${def.name}!`, cls: 'good' }); break;
+    }
     case 'anvilPart': { if (!['front', 'back', 'base'].includes(a.part) || G.anvil[a.part]) { spawnItems(['anvil_' + a.part], ANVIL_POS.x, ANVIL_POS.z, 4, 6); break; } const an = { ...G.anvil, [a.part]: true }; emit({ e: 'anvil', a: an, done: an.front && an.back && an.base }); emit({ e: 'fx', k: 'toss', t: 'anvil_' + a.part, x: p.x, z: p.z, tx: ANVIL_POS.x, tz: ANVIL_POS.z }); break; }
     case 'forge': {
       const r = FORGE.find((f) => f.id === a.id), back = () => { if (a.used && a.used.length) spawnItems(a.used.filter((t) => ITEMS[t]), ANVIL_POS.x, ANVIL_POS.z, 4, 6); };
@@ -306,6 +328,7 @@ function startDay(fromNight, skipped) {
   const grow = []; for (const [i, n] of G.deadTrees) if (G.nights - n >= 3) grow.push(i); if (grow.length) emit({ e: 'treeGrow', list: grow });
   const bb = []; for (const [id, n] of G.bushes) if (G.nights - n >= 2) bb.push(id); if (bb.length) emit({ e: 'bushes', list: bb });
   for (const it of [...G.items.values()]) if (it.t === 'sapling' && Math.hypot(it.x, it.z) > 16) { emit({ e: 'take', id: it.id }); emit({ e: 'build', b: { id: G.nextId++, t: 'ptree', x: it.x, z: it.z, ry: rnd() * TAU }, quiet: 1 }); }
+  for (const e of G.ents.values()) if (e.pet && ENEMIES[e.t]?.passive && e.st !== ST.DEAD) spawnItems([rnd() < 0.5 ? 'carrot' : 'berry'], e.x, e.z, 1, 3, 2);
   for (const b of G.builds.values()) {
     if (b.t === 'farm') spawnItems(['carrot', 'carrot', ...(rnd() < 0.4 ? ['pumpkin'] : [])], b.x, b.z, 6.5, 8, 2);
     if (b.t === 'ammo_crate') spawnItems([pick(rnd, ['ammo_revolver', 'ammo_rifle', 'ammo_shotgun']), pick(rnd, ['ammo_revolver', 'ammo_rifle'])], b.x, b.z, 5, 6.5, 4);
@@ -449,7 +472,7 @@ export function updateLogicVisuals(dt, t, cam) {
   if (stations.grindT > 0) stations.grindT -= dt; stations.grinder.userData.update(dt, stations.grindT > 0);
   for (const c of W.chests) if (c.openK > 0 && c.openK < 1) { c.openK = Math.min(1, c.openK + dt * 3); c.mesh.userData.setOpen(c.openK); }
   for (const n of W.npcs || []) if (Math.hypot(n.root.position.x - cam.x, n.root.position.z - cam.z) < 120) n.update(dt, { speed: 0, onGround: true });
-  for (const b of G.builds.values()) if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; }
+  for (const b of G.builds.values()) { if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; } if (b.glow) b.glow.material.opacity = G.night ? 0.9 : 0.12; }
   // distance culling for loose items
   for (const it of G.items.values()) if (it.obj) it.obj.visible = Math.abs(it.x - cam.x) < 130 && Math.abs(it.z - cam.z) < 130 && Math.hypot(it.x, it.z) < W.fogShown + 2;
 }
