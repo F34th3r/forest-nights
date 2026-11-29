@@ -1,6 +1,6 @@
 // HUD, panels and menus (plain DOM over the canvas).
 import { THREE, Builder, cloneGLB } from './gfx.js';
-import { C, ITEMS, RECIPES, BENCH_UP, TRADES, CLASSES, SKINS, KIDS, CHESTS, GAME_TITLE, SHOPS } from './config.js';
+import { C, ITEMS, RECIPES, BENCH_UP, CLASSES, SKINS, KIDS, CHESTS, GAME_TITLE, SHOPS } from './config.js';
 import { G, Me, bus, toast, saveProfile, daysPerNight, kidsSaved, bedCount } from './state.js';
 import { $, el, fmtTime, clamp, dist } from './util.js';
 import { itemModel, heldModel, hasHeld } from './items3d.js';
@@ -10,10 +10,11 @@ import { BADGES, badgeProgress } from './badges.js';
 import { forgeCost, tryForge, nearestBoss, flameInfo, FORGE } from './extra.js';
 import { ENEMIES as ENEMIES_ } from './config.js';
 import { Avatar } from './avatar.js';
+import { setPeltIcons, peltSteps } from './pelt.js';
 import { P, camera } from './player.js';
 import { input } from './input.js';
 import * as inv from './inv.js';
-import { act, canPay, stations, costFor } from './logic.js';
+import { act, canPay, stations, costFor, peltKey } from './logic.js';
 import { W, mapShade } from './world.js';
 import { netInfo, inviteLink } from './net.js';
 import { SETTINGS, defaultCfg, listWorlds, deleteWorld, exportWorld, importWorldFile, ago } from './worlds.js';
@@ -214,17 +215,28 @@ bus.on('benchChanged', renderCraft); bus.on('unlock', renderCraft); bus.on('buil
 bus.on('openCraft', () => { show('craftPanel'); renderCraft(); });
 
 // trader
+const ITEM_NOTE = { old_flashlight: 'Scares the monster away at night', strong_flashlight: 'Brighter beam, bigger battery', good_axe: 'Chops trees much faster', strong_axe: 'Best axe: huge trees in a few hits', good_sack: 'Holds 15 items', giant_sack: 'Holds 25 items', spear: 'Long reach melee weapon', revolver: 'Six-shooter (spare one gives ammo)', rifle: 'Long range, heavy damage', leather_body: '15% less damage', iron_body: '30% less damage', old_rod: 'Catch fish in the lake' };
+const peltImgs = {};
+const peltIcon = (t) => { if (!icons[t]) return null; let im = peltImgs[t]; if (!im) { im = peltImgs[t] = new Image(); im.src = icons[t]; } return im; };
+setPeltIcons(peltIcon);
 function renderTrade() {
   const list = $('tradeList'); list.innerHTML = '';
-  TRADES.forEach((t, i) => {
-    const have = Me.sack.filter((x) => x === t.give).length;
-    const row = el('div', 'trade', `<img src="${icons[t.give]}"><div class="grow">${t.n} × ${ITEMS[t.give].name}<small>you carry ${have}</small></div><span>→</span><img src="${icons[t.get]}"><div class="grow">${ITEMS[t.get].name}</div>`);
-    const b = el('button', 'btn green', 'Trade'); b.disabled = have < t.n;
-    b.onclick = () => { for (let k = 0; k < t.n; k++) inv.removeFromSack((x) => x === t.give); act({ a: 'trade', i }); sfx('confirm'); renderTrade(); };
-    row.appendChild(b); list.appendChild(row);
-  });
+  const st = G.pelt[peltKey()], steps = peltSteps(Me.cls), i = st ? st.i : 0;
+  const prog = el('div', 'peltProg'); steps.forEach((p, k) => prog.appendChild(el('div', 'pslot' + (k < i ? ' done' : k === i ? ' now' : ''), `<img src="${icons[k < i && st && st.got && st.got[k] ? st.got[k] : p] || ''}">${k === i ? '<b>!</b>' : ''}`))); list.appendChild(prog);
+  if (st && st.offer) {
+    $('tradeSub').textContent = 'Pick ONE. The others are gone after you choose.';
+    const row = el('div', 'peltCards');
+    st.offer.forEach((t, k) => {
+      const c = el('button', 'peltCard', `<img src="${icons[t]}"><div class="pn">${ITEMS[t].name}</div><small>${ITEM_NOTE[t] || ''}</small>`);
+      c.onclick = () => { act({ a: 'peltPick', k }); sfx('confirm'); hide('tradePanel'); };
+      row.appendChild(c);
+    });
+    list.appendChild(row);
+  } else if (i >= steps.length) { $('tradeSub').textContent = 'You finished every trade. He has nothing left for you.'; }
+  else { const w = steps[i]; $('tradeSub').textContent = ''; list.appendChild(el('div', 'peltWant', `<img src="${icons[w]}"><div>He wants a <b>${ITEMS[w].name}</b><small>Drop it in the dashed square at his feet, or use Give.</small></div>`)); }
 }
 bus.on('openTrade', () => { show('tradePanel'); renderTrade(); });
+bus.on('peltState', (st, fx) => { if (fx === 1 && st.offer) { show('tradePanel'); renderTrade(); } else if (open.has('tradePanel')) renderTrade(); });
 let shopIdx = 0;
 function renderShop() {
   if (!open.has('shopPanel')) return;

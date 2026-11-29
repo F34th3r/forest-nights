@@ -163,6 +163,7 @@ function wireFx() {
     else if (f.k === 'owl') sfxAt('owl', f.x, f.z, 1, 1, 500);
     else if (f.k === 'owlLand') { burst(f.x, 1, f.z, 0x8a6a4a, 14, 24, 0.5); sfxAt('impact', f.x, f.z, 1, 0.7, 260); const d = Math.hypot(P.pos.x - f.x, P.pos.z - f.z); if (d < 50) P.shake = Math.max(P.shake, 1 - d / 50); }
     else if (f.k === 'hiss') sfxAt('stalker', f.x, f.z, 0.6, 1.8, 200);
+    else if (f.k === 'peltFx') { burst(f.x, 1.2, f.z, f.c, 14, 9, 0.5); burst(f.x, 1.2, f.z, 0xffffff, 6, 6, 0.35); }
     else if (f.k === 'magic') { const b = new THREE.Group(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0xff7ad9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(3, 3, 1); b.add(s, new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }))); const l = f.lines[0]; projectile(b, f.x, f.y, f.z, l[0], l[1], l[2], 110); sfxAt('swing', f.x, f.z, 0.5, 2.2); later(Math.hypot(l[0] - f.x, l[2] - f.z) / 110, () => burst(l[0], l[1], l[2], 0xff7ad9, 6, 10, 0.25)); }
     else if (f.k === 'forge') { sfxAt('anvil', f.x, f.z, 1); for (let i = 0; i < 3; i++) later(i * 0.35, () => burst(f.x, 3.4, f.z, 0xffb040, 6, 10, 0.18)); }
     else if (f.k === 'offer') { const c = f.c; later(0.05, () => { burst(0, 6, 0, c, 30, 34, 0.5); flash(0, 8, 0, c, 40, 0.5); }); sfx('levelup', 0.7, 1.3); }

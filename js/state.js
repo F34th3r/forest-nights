@@ -12,7 +12,7 @@ export function resetState(seed, role = 'solo') {
     unlocked: {}, built: {},
     items: new Map(), ents: new Map(), builds: new Map(), players: new Map(),
     chestsOpen: new Set(), bushes: new Map(), deadTrees: new Map(), kids: { dino: 0, kraken: 0, squid: 0, koala: 0 }, kidFound: {},
-    nextId: 1, over: false, won: false, traderDay: false, pot: [], strongholdClear: false, campsCleared: {}, nodes: new Map(), wx: 'clear', evt: null, anvil: { front: false, back: false, base: false }, flame: null, bossDead: {},
+    nextId: 1, over: false, won: false, traderDay: false, pelt: {}, pot: [], strongholdClear: false, campsCleared: {}, nodes: new Map(), wx: 'clear', evt: null, anvil: { front: false, back: false, base: false }, flame: null, bossDead: {},
   });
   Object.assign(Me, {
     hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], bag: [], stack: {}, coins: 0, buys: {}, sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,

@@ -28,6 +28,7 @@ export const BADGES = [
   { id: 'blood', name: 'Red Night', desc: 'Survive a Blood Moon.', gems: 4 },
   { id: 'fort', name: 'Stormed the Fort', desc: 'Clear the Cultist Stronghold.', gems: 5 },
   { id: 'rich', name: 'Moss Rich', desc: 'Carry 300 Mossy Coins.', gems: 3 },
+  { id: 'trader', name: 'Seasoned Trader', desc: 'Finish every trade with the Pelt Trader.', gems: 5 },
 ];
 const B = () => (Me.badges = Me.badges || {});
 const S = () => (Me.life = Me.life || {});
@@ -58,6 +59,7 @@ export function initBadges() {
   bus.on('built', (b) => { if (b.by === G.myId && RECIPES.find((r) => r.id === b.t && r.cat)) bump('built'); });
   bus.on('bioEnter', (b) => { const v = (S().visited = S().visited || {}); v[b] = 1; if (['snow', 'jungle', 'corrupt', 'fairy', 'cave'].every((k) => v[k])) award('explorer'); });
   bus.on('fortDown', () => award('fort'));
+  bus.on('peltDone', () => award('trader'));
   bus.on('inv', () => { if ((Me.coins || 0) >= 300) award('rich'); });
 }
 export { ITEMS };

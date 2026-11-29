@@ -8,6 +8,7 @@ import * as phys from './phys.js';
 import * as P from './props.js';
 import { biomeTreeGeos } from './props2.js';
 import { makeCabin2, makeBarn2, makeShed2, makeTower2, makeCave } from './camp2.js';
+import { makePeltTrader } from './pelt.js';
 import { initBio, genBiomes, treesForBiomes, buildBiomes, bindWorld, bioAt, CANOPY } from './biomes.js';
 
 export const W = {
@@ -96,7 +97,9 @@ export function generate(seed, cfg = {}) {
     [270, 360, 'good'], [275, 360, 'good'], [280, 360, 'gold'], [285, 362, 'common'], [370, 475, 'good'], [375, 475, 'gold'], [380, 475, 'gold'], [385, 478, 'good'], [485, 620, 'gold'], [490, 620, 'gold'], [495, 620, 'good'], [500, 625, 'ruby'], [505, 625, 'gold']];
   for (const [a, b, t] of loose) { const p = place(rng, a, b, 7); if (p) chest(p.x, p.z, t); }
   // --- trader spot right at the camp edge
-  { const a = rng() * TAU; W.trader = { x: Math.cos(a) * (C.CAMP_R + 16), z: Math.sin(a) * (C.CAMP_R + 16), ry: Math.atan2(-Math.cos(a), -Math.sin(a)) }; W.clear.push({ x: W.trader.x, z: W.trader.z, r: 12 }); }
+  { const a0 = rng() * TAU, R = C.CAMP_R + 16, things = [...W.cabins, ...W.sheds, ...W.barns, ...W.shops, ...W.ponds, ...W.ruins, { x: -22, z: 20 }];
+    let a = a0, best = -1; for (let k = 0; k < 24; k++) { const b = a0 + k * TAU / 24, x = Math.cos(b) * R, z = Math.sin(b) * R; let m = 1e9; for (const t of things) m = Math.min(m, Math.hypot(t.x - x, t.z - z) - (t.r || 0)); if (m > best + 0.01) { best = m; a = b; } if (m > 40) break; }
+    W.trader = { x: Math.cos(a) * (C.CAMP_R + 16), z: Math.sin(a) * (C.CAMP_R + 16), ry: Math.atan2(-Math.cos(a), -Math.sin(a)) }; W.clear.push({ x: W.trader.x, z: W.trader.z, r: 12 }); }
   // --- berry bushes
   for (let i = 0; i < 70; i++) { const p = place(rng, 50, C.MAP_R - 20, 3.5, 10); if (p) W.bushes.push({ id: i, x: p.x, z: p.z }); }
 
@@ -200,7 +203,7 @@ export function buildWorld(scene) {
     for (const [lx, lz] of [[-30, -30], [30, -30], [-30, 28], [30, 28]]) { const p = loc(s, lx, lz), t = P.makeCultTent(); t.position.set(p.x, 0, p.z); t.rotation.y = s.ry; scene.add(t); }
   }
   buildBiomes(scene, addStatic, loc);
-  if (W.trader) { const m = P.makeTraderStall(); m.position.set(W.trader.x, 0, W.trader.z); m.rotation.y = W.trader.ry; scene.add(m); W.trader.mesh = m; m.visible = false; }
+  if (W.trader) { const m = makePeltTrader(W.trader); scene.add(m); W.trader.mesh = m; const t = W.trader, bx = t.x - Math.sin(t.ry) * 4, bz = t.z - Math.cos(t.ry) * 4; phys.addBox(bx, bz, 11, 1.2, t.ry, 9.5); }
   setFog(W.fogR, true);
 }
 

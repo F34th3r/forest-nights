@@ -2,7 +2,8 @@
 import { THREE } from './gfx.js';
 import { C, ITEMS, CHESTS, CLASSES, KIDS, RECIPES, ENEMIES, HUNGERK, SHOPS } from './config.js';
 import { G, Me, bus, toast, saveProfile, later, diff } from './state.js';
-import { act, stations, fx } from './logic.js';
+import { act, stations, fx, peltKey } from './logic.js';
+import { peltSteps, zoneOf } from './pelt.js';
 import { P, camera } from './player.js';
 import { input } from './input.js';
 import { W, findTree } from './world.js';
@@ -184,7 +185,14 @@ export function scanTargets() {
     if (G.kids[cg.id] === 0) push('k' + cg.id, cg.x, 4, cg.z, cg.def.name, [{ label: 'Free', fn: () => startProgress('k' + cg.id, 2.5, () => act({ a: 'cage', id: cg.id }), { x: cg.x, y: 5, z: cg.z }) }], 12);
   }
   W.shops.forEach((s, i) => { const q = { x: s.x + Math.sin(s.ry) * 6, z: s.z + Math.cos(s.ry) * 6 }; push('shop' + i, q.x, 4, q.z, SHOPS[s.kind].name, [{ label: 'Shop', fn: () => bus.emit('openShop', i) }], 12); });
-  if (G.traderDay && W.trader) push('trader', W.trader.x, 4, W.trader.z, 'Pelt Trader', [{ label: 'Trade', fn: () => bus.emit('openTrade') }], 15);
+  if (G.traderDay && W.trader) {
+    const st = G.pelt[peltKey()], steps = peltSteps(Me.cls), i = st ? st.i : 0, want = steps[i], z = zoneOf(W.trader), acts = [];
+    if (st && st.offer) acts.push({ label: 'Pick reward', fn: () => bus.emit('openTrade') });
+    else if (i >= steps.length) acts.push({ label: 'Talk', fn: () => toast('"Thanks for all the trades, friend!"', 'gold') });
+    else if (sackCount((t) => t === want) || hasAny(want)) acts.push({ label: `Give ${ITEMS[want].name}`, fn: () => { if (!removeFromSack((t) => t === want)) { if (!takeOne(want)) return; } act({ a: 'peltGive', t: want }); sfx('swing', 0.4); } });
+    else acts.push({ label: 'Talk', fn: () => toast(`He wants a ${ITEMS[want].name}. Drop it in the square at his feet.`, 'gold') });
+    push('trader', (W.trader.x + z.x) / 2, 4, (W.trader.z + z.z) / 2, 'Pelt Trader', acts, 15);
+  }
   bioTargets(push, sackCount, removeFromSack, act); extraTargets(push, sackCount, removeFromSack, act);
   if (held() === 'build_hammer') for (const b of G.builds.values()) { const r = RECIPES.find((x) => x.id === b.t && x.cat); if (!r) continue; push('hb' + b.id, b.x, 3, b.z, r.name, [{ label: 'Turn', fn: () => act({ a: 'rotB', id: b.id }) }, { label: 'Move', fn: () => act({ a: 'moveB', id: b.id }) }, { label: 'Remove', fn: () => act({ a: 'demolish', id: b.id }) }], 10); }
   // builds

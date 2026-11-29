@@ -1,12 +1,12 @@
 // Game rules. The host runs handle() for every player action and emits events; every peer applies events.
 import { THREE, Builder, tex, leafMat } from './gfx.js';
-import { C, ITEMS, RECIPES, BENCH_UP, ENEMIES, CHESTS, TRADES, KIDS, CLASSES, BEDS, LOOTK } from './config.js';
+import { C, ITEMS, RECIPES, BENCH_UP, ENEMIES, CHESTS, KIDS, CLASSES, BEDS, LOOTK } from './config.js';
 import { G, Me, bus, toast, isHost, kidsSaved, bedCount, daysPerNight, saveProfile, later, diff, endless } from './state.js';
 import { W, setTree, setFog, fallingTree, loc, addStatic } from './world.js';
 import * as phys from './phys.js';
 import * as PR from './props.js';
 import { itemModel } from './items3d.js';
-import { camera } from './player.js';
+import { camera, P as PL } from './player.js';
 import { spawnVis, removeVis, spawnEnt, packEnt, damageEnt, setEntHooks, hostUpdateEnts, hostPopulation, spawnRaid, spawnStalker, ST, safeR } from './ents.js';
 import { mulberry32, weighted, dist, TAU, clamp, pick } from './util.js';
 import { Avatar, nameTag } from './avatar.js';
@@ -17,6 +17,7 @@ import { makeAnvilStation } from './props2.js';
 import { lightFor } from './props3.js';
 import * as C2 from './camp2.js';
 import { FORGE, FLAMES } from './config.js';
+import { peltSteps, PELT_POOL, traderComes, inZone, zoneOf, updatePeltTrader, peltWave } from './pelt.js';
 
 let scene; export const fx = [];        // running visual effects: {update(dt) -> bool}
 export const stations = {};             // fire, bench, grinder, board, trader npc...
@@ -125,7 +126,13 @@ export function apply(ev) {
       if (!ev.night) bus.emit('day', { from: oldDay, to: ev.day, first: ev.first, skipped: ev.skipped });
       break;
     }
-    case 'trader': G.traderDay = ev.on; if (W.trader.mesh) W.trader.mesh.visible = ev.on; if (ev.on && !ev.quiet) toast('The Pelt Trader set up his stall next to camp.', 'gold'); break;
+    case 'trader': G.traderDay = ev.on; if (W.trader.mesh) W.trader.mesh.userData.setOn(ev.on); if (!ev.quiet) toast(ev.on ? 'The Pelt Trader is waiting at the edge of camp.' : 'The Pelt Trader left for the night.', ev.on ? 'gold' : ''); break;
+    case 'pelt': {
+      G.pelt[ev.k] = ev.st;
+      if (ev.fx && W.trader) { const q = zoneOf(W.trader); bus.emit('fx', { k: 'peltFx', x: q.x, z: q.z, c: ev.fx === 2 ? 0x6fe36a : 0xffd76a }); peltWave(W.trader.mesh); bus.emit('sfx', ev.fx === 2 ? 'confirm' : 'coin'); }
+      if (ev.k === peltKey()) { bus.emit('peltState', ev.st, ev.fx); if (ev.fx === 2 && ev.st.i >= peltSteps(Me.cls).length) bus.emit('peltDone'); }
+      break;
+    }
     case 'pot': G.pot = ev.pot; bus.emit('sfxAt', 'plop', 0, 0); break;
     case 'hurt': if (ev.pid === G.myId) bus.emit('hurtMe', ev); else { const p = G.players.get(ev.pid); if (p && p.av) { p.av.hurtT = 0.2; bus.emit('sfxAt', 'hurt', p.x, p.z); } } break;
     case 'revive': if (ev.pid === G.myId) bus.emit('reviveMe', ev); break;
@@ -153,6 +160,17 @@ function drawBoard() {
 
 // ============================================================================ host: action handlers
 const rnd = Math.random;
+const pkey = (p) => (p && (p.name || p.id)) || '?';
+export const peltKey = () => Me.name || G.myId;
+// host: player p hands over pelt t -> the trader offers three rewards
+function peltGive(p, t) {
+  if (!G.traderDay || !W.trader || !p) return false;
+  const k = pkey(p), st = G.pelt[k] || { i: 0, offer: null, got: [] }, steps = peltSteps(p.cls);
+  if (st.offer || st.i >= steps.length || steps[st.i] !== t) return false;
+  const pool = [...PELT_POOL[t]]; for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  emit({ e: 'pelt', k, st: { i: st.i, offer: pool.slice(0, 3), got: [...(st.got || [])] }, fx: 1 });
+  return true;
+}
 function newItem(t, x, z, extra) { return { id: G.nextId++, t, x: +x.toFixed(2), z: +z.toFixed(2), ry: +(rnd() * TAU).toFixed(2), ...extra }; }
 function scatter(x, z, r0, r1) { for (let i = 0; i < 8; i++) { const a = rnd() * TAU, r = r0 + rnd() * (r1 - r0), p = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }; phys.resolve(p, 1, 0, 3); if (Math.hypot(p.x, p.z) < W.fogR - 4) return p; } return { x, z }; }
 export function spawnItems(types, x, z, r0 = 3, r1 = 6, fromY = 2.5) {
@@ -189,6 +207,7 @@ export function handle(pid, a) {
       const def = ITEMS[a.t]; if (!def) break;
       const dFire = Math.hypot(q.x, q.z);
       if (def.fuel && dFire < 10.5) { feedFire(a.t); emit({ e: 'fx', k: 'toss', t: a.t, x: p.x, z: p.z, tx: 0, tz: 0 }); break; }
+      if (def.kind === 'pelt' && W.trader && G.traderDay && inZone(W.trader, q.x, q.z) && peltGive(p, a.t)) { const z = zoneOf(W.trader); emit({ e: 'fx', k: 'toss', t: a.t, x: p.x, z: p.z, tx: z.x, tz: z.z }); break; }
       if ((def.wood || def.scrap || def.gem || def.fgem) && dist(q.x, q.z, stations.grinderPos.x, stations.grinderPos.z) < 8) { grind(a.t); emit({ e: 'fx', k: 'toss', t: a.t, x: p.x, z: p.z, tx: stations.grinderPos.x, tz: stations.grinderPos.z }); break; }
       phys.resolve(q, 0.8, 0, 3);
       const it = newItem(a.t, q.x, q.z); if (def.cook && dFire < 16) it.cookT = 6;
@@ -259,7 +278,14 @@ export function handle(pid, a) {
     }
     case 'buy': { const s = W.shops[a.shop]; if (s && ITEMS[a.t]) spawnItems([a.t], s.x + Math.sin(s.ry) * 8, s.z + Math.cos(s.ry) * 8, 0.5, 2.5, 3.5); break; }
     case 'bio': { const b = [...G.builds.values()].find((x) => x.t === 'biofuel_maker'); if (b) spawnItems(['biofuel'], b.x, b.z, 4, 5.5, 4); break; }
-    case 'trade': { const tr = TRADES[a.i]; if (tr && G.traderDay) spawnItems([tr.get], W.trader.x + Math.sin(W.trader.ry) * 7, W.trader.z + Math.cos(W.trader.ry) * 7, 1, 3, 4); break; }
+    case 'peltGive': if (!peltGive(p, a.t) && ITEMS[a.t]) { const q = zoneOf(W.trader); emit({ e: 'item', it: newItem(a.t, q.x, q.z), from: { x: p.x, z: p.z, y: 3.5 } }); } break;
+    case 'peltPick': {
+      const k = pkey(p), st = G.pelt[k]; if (!st || !st.offer) break; const t = st.offer[a.k]; if (!t) break;
+      const q = zoneOf(W.trader); spawnItems([t], q.x, q.z, 0.3, 1.4, 5);
+      const ns = { i: st.i + 1, offer: null, got: [...(st.got || []), t] }; emit({ e: 'pelt', k, st: ns, fx: 2 });
+      emit({ e: 'msg', text: `${p.name} traded with the Pelt Trader for a ${ITEMS[t].name}`, cls: 'gold' });
+      break;
+    }
     case 'revive': { const q = G.players.get(a.pid); if (q && q.down) emit({ e: 'revive', pid: a.pid, hp: a.hp || 40 }); break; }
     case 'selfRevive': { if (G.over) emit({ e: 'unover' }); emit({ e: 'revive', pid, hp: 70 }); emit({ e: 'msg', text: `${p.name} used a free revive`, cls: 'good' }); break; }
     case 'skip': if (G.built.time_machine && !G.night && !G.skipNight) { emit({ e: 'skip', on: true }); emit({ e: 'msg', text: 'The coming night will be skipped.', cls: 'gold' }); } break;
@@ -322,6 +348,7 @@ function startNight() {
   G.stalkerOut = false;
   emit({ e: 'phase', night: true, day: G.day, nights: G.nights, t: 0 });
   bioDusk();
+  if (G.traderDay) emit({ e: 'trader', on: false });
   if (G.cfg.monster !== 0 && isOwlNight(G.nights + 1)) { emit({ e: 'msg', text: 'An enormous shape blots out the moon... The Night Owl hunts tonight!', cls: 'bad' }); later(18, () => { if (G.night && !G.over) spawnOwl(spawnEnt, safeR); }); }
   if (G.raidTonight) later(9, () => { if (G.night && !G.over) { const n = spawnRaid(); emit({ e: 'msg', text: `Cultist raid! ${n} of them are marching on the camp.`, cls: 'bad' }); emit({ e: 'fx', k: 'horn' }); } });
 }
@@ -343,7 +370,7 @@ function startDay(fromNight, skipped) {
     if (b.t === 'oil_drill') spawnItems(['oil'], b.x, b.z, 6, 7.5, 3);
     if (b.t === 'bunny_trap' && rnd() < 0.65) spawnItems(rnd() < 0.3 ? ['morsel', 'bunny_foot'] : ['morsel'], b.x, b.z, 3, 4.5, 2);
   }
-  emit({ e: 'trader', on: G.nights === 1 || (G.nights > 1 && rnd() < 0.5) });
+  emit({ e: 'trader', on: traderComes(day) });
   // fallen players get back up at dawn
   for (const p of G.players.values()) if (p.down && !p.gone) emit({ e: 'revive', pid: p.id, hp: G.built.respawn_capsule ? 100 : 50, camp: 1 });
   // milestones
@@ -441,7 +468,7 @@ export function makeSnap() {
     items: [...G.items.values()].map((i) => ({ id: i.id, t: i.t, x: i.x, z: i.z, ry: i.ry, cookT: i.cookT })),
     builds: [...G.builds.values()].map((b) => ({ id: b.id, t: b.t, x: b.x, z: b.z, ry: b.ry, grown: b.grown })),
     ents: [...G.ents.values()].filter((e) => e.st !== ST.DEAD).map(packEnt),
-    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees], nodes: [...G.nodes], wx: G.wx, evt: G.evt, anvil: G.anvil, flame: G.flame, bossDead: G.bossDead,
+    chests: [...G.chestsOpen], bushes: [...G.bushes], dead: [...G.deadTrees], nodes: [...G.nodes], wx: G.wx, evt: G.evt, anvil: G.anvil, flame: G.flame, bossDead: G.bossDead, pelt: G.pelt,
   };
 }
 export function loadSnap(s) {
@@ -457,7 +484,7 @@ export function loadSnap(s) {
   step('builds', () => { for (const b of s.builds || []) apply({ e: 'build', b, quiet: 1 }); });
   step('creatures', () => { for (const d of s.ents || []) apply({ e: 'ent', d }); });
   step('kids', () => { for (const k of KIDS) { G.kidFound[k.id] = (s.kidFound || {})[k.id]; if ((s.kids || {})[k.id]) apply({ e: 'kid', id: k.id, state: s.kids[k.id], quiet: 1 }); } });
-  step('trader', () => apply({ e: 'trader', on: s.traderDay, quiet: 1 }));
+  step('trader', () => { G.pelt = { ...(s.pelt || {}) }; apply({ e: 'trader', on: s.traderDay, quiet: 1 }); });
   step('anvil', () => { apply({ e: 'anvil', a: s.anvil || {} }); G.flame = s.flame || null; bus.emit('flame', G.flame); G.bossDead = { ...(s.bossDead || {}) }; });
   step('biomes', () => { for (const [id, n] of s.nodes || []) apply({ e: 'node', id, n }); apply({ e: 'wx', wx: s.wx || 'clear', evt: s.evt || null }); });
   bus.emit('phaseSync');
@@ -479,6 +506,7 @@ export function updateLogicVisuals(dt, t, cam) {
   for (const l of stations.lamps || []) l.material.opacity = G.night ? 0.85 : 0.25;
   if (stations.grindT > 0) stations.grindT -= dt; stations.grinder.userData.update(dt, stations.grindT > 0);
   for (const c of W.chests) if (c.openK > 0 && c.openK < 1) { c.openK = Math.min(1, c.openK + dt * 3); c.mesh.userData.setOpen(c.openK); }
+  if (W.trader && W.trader.mesh) updatePeltTrader(W.trader.mesh, dt, PL.pos, G.pelt[peltKey()], peltSteps(Me.cls));
   for (const n of W.npcs || []) if (Math.hypot(n.root.position.x - cam.x, n.root.position.z - cam.z) < 120) n.update(dt, { speed: 0, onGround: true });
   for (const b of G.builds.values()) { if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; } if (b.glow) b.glow.material.opacity = G.night ? 0.9 : 0.12; }
   // distance culling for loose items
