@@ -1,5 +1,5 @@
 // Balancing + content tables. Units: studs & seconds (1 stud = 0.28 m, same scale as the Roblox humanoid).
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 export const GAME_TITLE = 'EMBERWOOD';
 
 export const C = {
@@ -13,7 +13,7 @@ export const C = {
   REACH: 13, MELEE_ARC: 1.1,
   // --- world ---
   MAP_R: 640,
-  FOG_R: [0, 105, 175, 265, 365, 480, 640],       // revealed radius per campfire level
+  FOG_R: [0, 95, 195, 305, 420, 540, 640],       // revealed radius per campfire level
   FIRE_XP: [0, 100, 300, 800, 1600, 3200],        // fuel needed to reach the next level (index = current level)
   FIRE_MAX: 6,
   FIRE_FUEL_MAX: 100, FIRE_BURN: 0.24,            // burn per second (100 fuel = ~7 min)
@@ -105,6 +105,8 @@ export const ITEMS = {
   cultist_gem: { name: 'Cultist Gem', kind: 'misc', gem: 1 },
   forest_gem:  { name: 'Gem of the Forest', kind: 'misc', fgem: 1 },
   diamond:     { name: 'Diamond', kind: 'misc', diamond: 1 },
+  coin:        { name: 'Mossy Coin', kind: 'misc', coin: 1, n: 1 },
+  coin_pile:   { name: 'Mossy Coins', kind: 'misc', coin: 1, n: 5 },
   // ---------------- pelts ----------------
   bunny_foot: { name: 'Bunny Foot', kind: 'pelt' },
   wolf_pelt:  { name: 'Wolf Pelt', kind: 'pelt' },
@@ -153,21 +155,21 @@ export const BEDS = ['old_bed', 'bed', 'good_bed', 'giant_bed'];
 
 export const ENEMIES = {
   bunny:     { name: 'Bunny', hp: 20, dmg: 0, speed: 14, flee: 20, r: 1.2, drops: [['morsel', 1], ['bunny_foot', 0.4]], passive: 1 },
-  wolf:      { name: 'Wolf', hp: 62, dmg: 13, speed: 20, aggro: 65, atkCd: 1.7, wind: 0.45, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['wolf_pelt', 0.4]] },
-  alpha:     { name: 'Alpha Wolf', hp: 110, dmg: 18, speed: 22, aggro: 80, atkCd: 1.6, wind: 0.45, atkRange: 8.5, r: 3.0, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.4]] },
-  bear:      { name: 'Bear', hp: 250, dmg: 30, speed: 22, aggro: 75, atkCd: 2.0, wind: 0.6, atkRange: 8.5, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.45]] },
-  cultist:   { name: 'Cultist', hp: 60, dmg: 11, speed: 14.5, aggro: 100, atkCd: 1.4, wind: 0.42, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2]] },
-  crossbow_cultist: { name: 'Crossbow Cultist', hp: 55, dmg: 12, speed: 13, aggro: 120, atkCd: 2.8, wind: 0.7, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05]] },
-  juggernaut: { name: 'Juggernaut Cultist', hp: 330, dmg: 30, speed: 11, aggro: 100, atkCd: 2.2, wind: 0.65, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08]] },
+  wolf:      { name: 'Wolf', hp: 62, dmg: 13, speed: 20, aggro: 65, atkCd: 1.7, wind: 0.45, atkRange: 7.5, r: 2.4, drops: [['steak', 1], ['wolf_pelt', 0.4], ['coin', 0.3]] },
+  alpha:     { name: 'Alpha Wolf', hp: 110, dmg: 18, speed: 22, aggro: 80, atkCd: 1.6, wind: 0.45, atkRange: 8.5, r: 3.0, drops: [['steak', 1], ['steak', 0.5], ['alpha_pelt', 0.4], ['coin_pile', 0.35]] },
+  bear:      { name: 'Bear', hp: 250, dmg: 30, speed: 22, aggro: 75, atkCd: 2.0, wind: 0.6, atkRange: 8.5, r: 3, drops: [['ribs', 1], ['ribs', 0.6], ['bear_pelt', 0.45], ['coin_pile', 0.5]] },
+  cultist:   { name: 'Cultist', hp: 60, dmg: 11, speed: 14.5, aggro: 100, atkCd: 1.4, wind: 0.42, atkRange: 6.5, r: 1.4, human: 1, drops: [['ammo_revolver', 0.3], ['bandage', 0.18], ['coal', 0.2], ['coin', 0.7], ['coin_pile', 0.35]] },
+  crossbow_cultist: { name: 'Crossbow Cultist', hp: 55, dmg: 12, speed: 13, aggro: 120, atkCd: 2.8, wind: 0.7, atkRange: 80, ranged: 1, r: 1.4, human: 1, drops: [['ammo_bolt', 0.4], ['ammo_rifle', 0.2], ['crossbow', 0.05], ['coin_pile', 0.6]] },
+  juggernaut: { name: 'Juggernaut Cultist', hp: 330, dmg: 30, speed: 11, aggro: 100, atkCd: 2.2, wind: 0.65, atkRange: 8, r: 2.0, human: 1, drops: [['cultist_gem', 1], ['medkit', 0.35], ['morningstar', 0.08], ['coin_pile', 1], ['coin_pile', 0.6]] },
   stalker:   { name: 'The Stalker', hp: 1e9, dmg: 30, speed: 21, aggro: 150, atkCd: 2.4, atkRange: 7.5, r: 2.2, immortal: 1 },
 };
 
 // chest loot: [item, weight]
 export const CHESTS = {
-  common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
-  good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
-  gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
-  ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 9, loot: [['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
+  common: { name: 'Chest', n: [2, 3], hold: 3, loot: [['coin', 14], ['coin_pile', 4], ['bandage', 14], ['ammo_revolver', 12], ['bolt', 14], ['sheet_metal', 10], ['coal', 12], ['old_flashlight', 6], ['berry', 8], ['carrot', 8], ['sapling', 6], ['spear', 3], ['broken_fan', 6], ['ammo_rifle', 4], ['chair', 4]] },
+  good:   { name: 'Good Chest', n: [3, 4], hold: 4.5, loot: [['coin_pile', 12], ['good_axe', 9], ['good_sack', 9], ['spear', 10], ['revolver', 9], ['ammo_revolver', 14], ['medkit', 6], ['bandage', 12], ['leather_body', 7], ['kunai', 4], ['strong_flashlight', 5], ['old_radio', 8], ['canister', 8], ['ammo_rifle', 8], ['ammo_shotgun', 5], ['cake', 5], ['crossbow', 4], ['ammo_bolt', 6]] },
+  gold:   { name: 'Gold Chest', n: [3, 5], hold: 6.5, loot: [['coin_pile', 16], ['rifle', 10], ['shotgun', 5], ['morningstar', 8], ['katana', 8], ['iron_body', 8], ['giant_sack', 5], ['medkit', 12], ['strong_axe', 5], ['strong_flashlight', 8], ['ammo_rifle', 12], ['ammo_shotgun', 10], ['canister', 8], ['good_sack', 6], ['kunai', 6], ['diamond', 4], ['oil', 4]] },
+  ruby:   { name: 'Ruby Chest', n: [5, 6], hold: 9, loot: [['coin_pile', 14], ['chainsaw', 8], ['giant_sack', 10], ['shotgun', 10], ['scythe', 8], ['riot_shield', 8], ['cultist_gem', 16], ['medkit', 10], ['strong_axe', 8], ['diamond', 12], ['ammo_shotgun', 10], ['oil', 6]] },
 };
 
 // pelt trader deals: give n x pelt, get item
@@ -190,12 +192,39 @@ export const KIDS = [
   { id: 'koala', name: 'Koala Kid', level: 6, r: 560, guards: ['bear', 'bear', 'bear', 'alpha', 'alpha'], color: 0x9aa3ad, skin: 'b' },
 ];
 
+// Classes (perks are read by inv.js on the player's device and by logic.js on the host)
 export const CLASSES = [
   { id: 'camper', name: 'Camper', cost: 0, desc: 'Starts with a Flashlight. Gets hungry 15% slower.', kit: ['old_flashlight'], hunger: 0.85 },
-  { id: 'scavenger', name: 'Scavenger', cost: 25, desc: 'Sack holds 2 more items. Opens chests twice as fast.', sack: 2, chest: 0.5 },
-  { id: 'medic', name: 'Medic', cost: 40, desc: 'Starts with 2 Bandages. Heals and revives much faster.', kit: ['bandage', 'bandage'], heal: 0.4 },
-  { id: 'ranger', name: 'Ranger', cost: 70, desc: 'Starts with a Revolver and 18 rounds.', kit: ['revolver'], ammo: { ammo_revolver: 18 } },
-  { id: 'lumberjack', name: 'Lumberjack', cost: 70, desc: 'Starts with a Good Axe. Trees sometimes drop an extra log.', kit: ['good_axe'], logs: 0.35, noOldAxe: 1 },
+  { id: 'escape_artist', name: 'Escape Artist', cost: 5, desc: 'Runs 6% faster. The Stalker spots you from 15% less far.', speed: 1.06, stealth: 0.85 },
+  { id: 'scavenger', name: 'Scavenger', cost: 8, desc: 'Sack holds 2 more items. Opens chests 40% faster.', sack: 2, chest: 0.6 },
+  { id: 'medic', name: 'Medic', cost: 10, desc: 'Starts with 2 Bandages. Heals and revives much faster.', kit: ['bandage', 'bandage'], heal: 0.4 },
+  { id: 'cook', name: 'Cook', cost: 10, desc: 'Starts with 2 Stews. Food fills you 25% more.', kit: ['stew', 'stew'], foodK: 1.25 },
+  { id: 'hunter', name: 'Hunter', cost: 10, desc: 'Starts with a Spear. Animals drop more pelts.', kit: ['spear'], pelts: 0.2 },
+  { id: 'defender', name: 'Base Defender', cost: 10, desc: 'Walls, traps and torches cost 40% less.', discount: { ids: ['wall', 'bear_trap', 'torch'], k: 0.6 } },
+  { id: 'support', name: 'Support', cost: 12, desc: 'Starts with 2 Bandages. Revives fast and heals 50% more.', kit: ['bandage', 'bandage'], heal: 0.6, healAmt: 1.5 },
+  { id: 'brute', name: 'Brute', cost: 12, desc: 'Starts with a Riot Shield. 25% more health, a bit slower.', kit: ['riot_shield'], hp: 1.25, speed: 0.95 },
+  { id: 'gambler', name: 'Gambler', cost: 14, desc: 'Chests you open drop 0 to 2 extra items. Coins are worth double.', gamble: 1, coins: 2 },
+  { id: 'ranger', name: 'Ranger', cost: 18, desc: 'Starts with a Revolver and 18 rounds. Guns deal 15% more.', kit: ['revolver'], ammo: { ammo_revolver: 18 }, ranged: 1.15 },
+  { id: 'lumberjack', name: 'Lumberjack', cost: 18, desc: 'Starts with a Good Axe. Trees often drop an extra log.', kit: ['good_axe'], logs: 0.35, noOldAxe: 1 },
+  { id: 'farmer', name: 'Farmer', cost: 20, desc: 'Trees you chop drop apples. Starts with 3 Carrots worth of seeds.', apples: 0.4, kit: ['stew'] },
+  { id: 'explorer', name: 'Explorer', cost: 20, desc: 'Runs 8% faster, sack holds 2 more, hunger drops slower.', speed: 1.08, sack: 2, hunger: 0.9 },
+  { id: 'brawler', name: 'Brawler', cost: 25, desc: 'Leather Body, 40% more health, 30% more melee damage. Cannot use guns.', kit: ['leather_body'], hp: 1.4, melee: 1.3, noGuns: 1 },
+  { id: 'berserker', name: 'Berserker', cost: 25, desc: 'Starts with a MedKit. Melee hits 60% harder below 40% health.', kit: ['medkit'], rage: 1.6 },
+  { id: 'chef', name: 'Chef', cost: 35, desc: 'Starts with 2 Hearty Stews. All food fills 50% more.', kit: ['hearty_stew', 'hearty_stew'], foodK: 1.5 },
+  { id: 'feaster', name: 'Feaster', cost: 35, desc: 'Starts with 5 Stews. Every meal also heals you.', kit: ['stew', 'stew', 'stew', 'stew', 'stew'], foodHeal: 8 },
+  { id: 'blacksmith', name: 'Blacksmith', cost: 50, desc: 'Starts with a Good Axe. Everything at the bench costs 20% less.', kit: ['good_axe'], noOldAxe: 1, discount: { all: 1, k: 0.8 } },
+  { id: 'nightcrawler', name: 'Nightcrawler', cost: 50, desc: 'Starts with a Katana. At night you are faster and much harder to spot.', kit: ['katana'], nightSpeed: 1.1, stealth: 0.6 },
+  { id: 'assassin', name: 'Assassin', cost: 120, desc: 'Katana and Kunai. 10% faster, 20% more melee, 15% less health.', kit: ['katana', 'kunai'], speed: 1.1, melee: 1.2, hp: 0.85 },
+  { id: 'big_game_hunter', name: 'Big Game Hunter', cost: 150, desc: 'Rifle and 12 rounds. Guns deal 25% more, pelts drop far more often.', kit: ['rifle'], ammo: { ammo_rifle: 12 }, ranged: 1.25, pelts: 0.4 },
+  { id: 'vampire', name: 'Vampire', cost: 150, desc: 'Starts with a Scythe. Melee hits heal you. Faster at night.', kit: ['scythe'], lifesteal: 0.2, nightSpeed: 1.08 },
+  { id: 'gunslinger', name: 'Gunslinger', cost: 150, desc: 'Revolver with 36 rounds. Guns deal 30% more and reload faster.', kit: ['revolver'], ammo: { ammo_revolver: 36 }, ranged: 1.3, reload: 0.6 },
+  { id: 'woodsman', name: 'Woodsman', cost: 150, desc: 'Starts with a Strong Axe. Trees drop lots of extra logs.', kit: ['strong_axe'], logs: 0.7, noOldAxe: 1 },
 ];
 
 export const SKINS = 'abcefjkmnopq'.split('');   // selectable avatar looks (CC0 blocky characters)
+
+// Mossy-coin shops. inc: price rise per purchase (per player)
+export const SHOPS = {
+  tools: { name: 'Tool Trader', items: [{ t: 'bandage', p: 25, inc: 25 }, { t: 'medkit', p: 70, inc: 20 }, { t: 'ammo_revolver', p: 12 }, { t: 'ammo_rifle', p: 18 }, { t: 'ammo_shotgun', p: 18 }, { t: 'ammo_bolt', p: 12 }, { t: 'old_flashlight', p: 20 }, { t: 'strong_flashlight', p: 90 }, { t: 'good_sack', p: 60 }, { t: 'good_axe', p: 45 }, { t: 'spear', p: 40 }] },
+  market: { name: 'Market', items: [{ t: 'cooked_steak', p: 8 }, { t: 'stew', p: 20 }, { t: 'cake', p: 15 }, { t: 'carrot', p: 3 }, { t: 'apple', p: 3 }, { t: 'coal', p: 6 }, { t: 'canister', p: 18 }, { t: 'sapling', p: 4 }, { t: 'bandage', p: 30, inc: 25 }] },
+};

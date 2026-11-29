@@ -1,6 +1,6 @@
 // HUD, panels and menus (plain DOM over the canvas).
 import { THREE, Builder, cloneGLB } from './gfx.js';
-import { C, ITEMS, RECIPES, BENCH_UP, TRADES, CLASSES, SKINS, KIDS, CHESTS, GAME_TITLE } from './config.js';
+import { C, ITEMS, RECIPES, BENCH_UP, TRADES, CLASSES, SKINS, KIDS, CHESTS, GAME_TITLE, SHOPS } from './config.js';
 import { G, Me, bus, toast, saveProfile, daysPerNight, kidsSaved, bedCount } from './state.js';
 import { $, el, fmtTime, clamp, dist } from './util.js';
 import { itemModel, heldModel, hasHeld } from './items3d.js';
@@ -9,7 +9,7 @@ import { Avatar } from './avatar.js';
 import { P, camera } from './player.js';
 import { input } from './input.js';
 import * as inv from './inv.js';
-import { act, canPay, stations } from './logic.js';
+import { act, canPay, stations, costFor } from './logic.js';
 import { W, mapShade } from './world.js';
 import { netInfo, inviteLink } from './net.js';
 import { SETTINGS, defaultCfg, listWorlds, deleteWorld, exportWorld, importWorldFile, ago } from './worlds.js';
@@ -121,7 +121,7 @@ export function toggleInv() { if (open.has('invPanel')) hide('invPanel'); else {
 const v3 = new THREE.Vector3(); let promptKey = '', lastDay = -1, lastClock = '';
 export function updateHUD(dt) {
   const set = (id, frac, show) => { const b = $(id); b.classList.toggle('hidden', !show); if (show) b.firstElementChild.style.width = clamp(frac, 0, 1) * 100 + '%'; };
-  set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / C.HP, Me.hp < C.HP - 0.5); 
+  set('barFood', Me.hunger / C.HUNGER, true); set('barHp', Me.hp / inv.maxHp(), Me.hp < inv.maxHp() - 0.5); 
   const hd = inv.heldDef(); set('barBattery', Me.battery, !!(hd && hd.kind === 'light'));
   $('vignette').style.opacity = clamp(Me.dmgFlash * 0.9 + (Me.hp < 30 ? (30 - Me.hp) / 60 : 0), 0, 1);
   if (G.day !== lastDay) { lastDay = G.day; $('dayLabel').textContent = 'Day ' + G.day; }
@@ -161,7 +161,7 @@ export function updateHUD(dt) {
   $('downed').classList.toggle('hidden', !Me.down || G.over);
   if (Me.down) { const left = inv.freeReviveLeft(), txt = left > 0 ? `Next free revive in ${Math.floor(Math.ceil(left / 60e3) / 60)}h ${Math.ceil(left / 60e3) % 60}m` : `1 free revive every ${C.FREE_REVIVE_HOURS} hours`; $('btnFreeRevive').classList.toggle('hidden', left > 0); $('freeReviveInfo').textContent = txt; $('btnOverRevive').classList.toggle('hidden', left > 0); }
   $('crosshair').classList.toggle('hidden', !(P.firstPerson || input.mouseLock));
-  $('gemCount').textContent = Me.diamonds;
+  $('gemCount').textContent = Me.diamonds; $('coinCount').textContent = Me.coins || 0;
 }
 
 // ------------------------------------------------------------------ panels
@@ -173,25 +173,26 @@ export function hideAll() { for (const id of [...open]) hide(id); }
 
 // crafting
 let selRecipe = null;
-function costHtml(r, b = G.bench) { const p = []; if (r.w) p.push(`<span class="w ${b.wood < r.w ? 'no' : ''}">${r.w} wood</span>`); if (r.s) p.push(`<span class="s ${b.scrap < r.s ? 'no' : ''}">${r.s} scrap</span>`); if (r.g) p.push(`<span class="g ${b.gems < r.g ? 'no' : ''}">${r.g} gem</span>`); if (r.f) p.push(`<span class="f ${b.fgems < r.f ? 'no' : ''}">${r.f} forest gem</span>`); return p.join(''); }
+const ICO = { w: '<i class="ci log"></i>', s: '<i class="ci screw"></i>', g: '<i class="ci gem"></i>', f: '<i class="ci fgem"></i>' };
+function costHtml(r, b = G.bench) { const p = []; const have = { w: b.wood, s: b.scrap, g: b.gems, f: b.fgems }; for (const k of ['w', 's', 'g', 'f']) if (r[k]) p.push(`<span class="cp ${k} ${have[k] < r[k] ? 'no' : ''}">${ICO[k]}${r[k]}</span>`); return p.join(''); }
 function renderCraft() {
   if (!open.has('craftPanel')) return;
   const b = G.bench;
   $('craftTitle').textContent = `Crafting Bench ${b.tier}`;
-  $('craftRes').innerHTML = `<span><i style="background:#c9783e"></i>${b.wood}</span><span><i style="background:#b9c0c9"></i>${b.scrap}</span>` + (b.gems || b.tier >= 3 ? `<span><i style="background:#e0263c"></i>${b.gems}</span>` : '') + (b.fgems || b.tier >= 4 ? `<span><i style="background:#3fd96a"></i>${b.fgems}</span>` : '');
+  $('craftRes').innerHTML = `<span class="cp w big">${ICO.w}${b.wood}</span><span class="cp s big">${ICO.s}${b.scrap}</span>` + (b.gems || b.tier >= 3 ? `<span class="cp g big">${ICO.g}${b.gems}</span>` : '') + (b.fgems || b.tier >= 4 ? `<span class="cp f big">${ICO.f}${b.fgems}</span>` : '');
   const tiers = $('craftTiers'); tiers.innerHTML = '';
   for (let t = 1; t <= 5; t++) tiers.appendChild(el('span', 'tier' + (t === b.tier ? ' on' : t < b.tier ? ' open' : ''), 'Tier ' + t));
   const up = BENCH_UP[b.tier];
-  if (up) { const ub = el('button', 'btn gold', `Upgrade bench <span class="cost" style="display:inline-flex;margin-left:8px;gap:8px">${costHtml(up)}</span>`); ub.disabled = !canPay(up); ub.onclick = () => { act({ a: 'benchUp' }); sfx('confirm'); }; tiers.appendChild(ub); }
+  if (up) { const ub = el('button', 'btn gold', `Upgrade to Tier ${b.tier + 1} <span class="cost" style="display:inline-flex;margin-left:8px;gap:6px">${costHtml(up)}</span>`); ub.disabled = !canPay(up); ub.onclick = () => { act({ a: 'benchUp' }); sfx('confirm'); }; tiers.appendChild(ub); }
   const grid = $('craftGrid'); grid.innerHTML = '';
-  for (const r of RECIPES) {
-    if (r.tier > b.tier + 1) continue;
+  for (const r0 of RECIPES) {
+    if (r0.tier > b.tier + 1) continue; const r = costFor(r0, Me.cls);
     const done = r.once && (G.unlocked[r.id] || G.built[r.id]);
     const c = el('div', 'recipe' + (r.tier > b.tier ? ' locked' : '') + (done ? ' done' : '') + (selRecipe === r.id ? ' sel' : ''), `<img src="${icons['r_' + r.id]}" draggable="false"><div class="nm">${r.name}</div><div class="cost">${r.tier > b.tier ? 'Tier ' + r.tier : costHtml(r)}</div>`);
     c.onclick = () => { selRecipe = r.id; renderCraft(); sfx('ui'); };
     grid.appendChild(c);
   }
-  const info = $('craftInfo'), r = RECIPES.find((x) => x.id === selRecipe);
+  const info = $('craftInfo'), rr = RECIPES.find((x) => x.id === selRecipe), r = rr && costFor(rr, Me.cls);
   if (r) {
     const done = r.once && (G.unlocked[r.id] || G.built[r.id]), locked = r.tier > b.tier;
     info.innerHTML = `<div class="grow"><b>${r.name}</b>${r.desc}</div>`;
@@ -215,6 +216,19 @@ function renderTrade() {
   });
 }
 bus.on('openTrade', () => { show('tradePanel'); renderTrade(); });
+let shopIdx = 0;
+function renderShop() {
+  if (!open.has('shopPanel')) return;
+  const s = W.shops[shopIdx], def = SHOPS[s.kind]; $('shopTitle').textContent = def.name; $('shopCoins').textContent = (Me.coins || 0) + ' coins';
+  const list = $('shopList'); list.innerHTML = '';
+  for (const it of def.items) {
+    const pr = inv.priceOf(it), row = el('div', 'trade', `<img src="${icons[it.t]}"><div class="grow">${ITEMS[it.t].name}${ITEMS[it.t].kind === 'ammo' ? ` <small>${ITEMS[it.t].n} rounds</small>` : it.inc ? `<small>price rises by ${it.inc} each time</small>` : ''}</div><span class="price">${pr} coins</span>`);
+    const b = el('button', 'btn green', 'Buy'); b.disabled = (Me.coins || 0) < pr; b.onclick = () => { inv.buy(shopIdx, it); renderShop(); };
+    row.appendChild(b); list.appendChild(row);
+  }
+}
+bus.on('openShop', (i) => { shopIdx = i; show('shopPanel'); renderShop(); });
+bus.on('inv', () => renderShop());
 
 // map (paper map: green forest, grey clearings, icons for what you have seen)
 export function drawMap() {
@@ -231,6 +245,7 @@ export function drawMap() {
   for (const s of W.barns) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#5a5f68'; g.beginPath(); g.moveTo(a - 14, b - 3); g.lineTo(a - 8, b - 13); g.lineTo(a + 8, b - 13); g.lineTo(a + 14, b - 3); g.fill(); g.fillStyle = '#b23a2e'; g.fillRect(a - 11, b - 3, 22, 13); g.fillStyle = '#f2ece2'; g.fillRect(a - 3.5, b + 1, 7, 9); }
   for (const s of W.sheds) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#7d858f'; g.fillRect(a - 9, b - 8, 18, 4); g.fillStyle = '#8a6238'; g.fillRect(a - 7.5, b - 4, 15, 9); }
   for (const s of W.towers) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#7a4f2b'; g.fillRect(a - 1.5, b - 6, 3, 15); g.fillRect(a - 6, b - 8, 12, 4); g.fillStyle = '#4a5568'; g.beginPath(); g.moveTo(a - 8, b - 8); g.lineTo(a, b - 16); g.lineTo(a + 8, b - 8); g.fill(); }
+  for (const s of W.shops) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = s.kind === 'market' ? '#3f9a4a' : '#c9402e'; g.fillRect(a - 10, b - 9, 20, 6); g.fillStyle = '#b98450'; g.fillRect(a - 8, b - 3, 16, 10); g.fillStyle = '#d6b13c'; g.beginPath(); g.arc(a, b + 2, 3.5, 0, 7); g.fill(); }
   for (const s of W.wells) if (Math.hypot(s.x, s.z) < W.fogR) { const [a, b] = pt(s.x, s.z); g.fillStyle = '#87858c'; g.beginPath(); g.arc(a, b, 5.5, 0, 7); g.fill(); g.fillStyle = '#1746d6'; g.beginPath(); g.arc(a, b, 3, 0, 7); g.fill(); }
   for (const c of W.chests) { if (Math.hypot(c.x, c.z) > W.fogR) continue; const [a, b] = pt(c.x, c.z), col = { common: '#8a6a3c', good: '#3f8a3a', gold: '#e0b020', ruby: '#d02a4a' }[c.tier]; g.fillStyle = '#2a1c10'; g.fillRect(a - 8, b - 6, 16, 12); g.fillStyle = col; g.fillRect(a - 6.5, b - 4.5, 13, 9); g.fillStyle = '#2a1c10'; g.fillRect(a - 6.5, b - 1, 13, 1.5); if (G.chestsOpen.has(c.id)) cross(a, b); }
   for (const cc of W.cultCamps) if (Math.hypot(cc.x, cc.z) < W.fogR) { const [a, b] = pt(cc.x, cc.z); g.fillStyle = '#7a1f2b'; g.beginPath(); g.moveTo(a - 10, b + 7); g.lineTo(a, b - 10); g.lineTo(a + 10, b + 7); g.fill(); }

@@ -94,6 +94,8 @@ const world = {
   cultist_gem: () => crystal(0xe0263c, 0x9c1428, 1),
   forest_gem: () => crystal(0x3fd96a, 0x1f9a48, 1.3),
   diamond: () => new Builder().cone(0.7, 0.9, 0, 0.45, 0, 0x4ab8ff, Math.PI, 0, 0, 6).cone(0.7, 0.45, 0, 1.12, 0, 0x8fd6ff, 0, 0, 0, 6).mesh(true),
+  coin: () => new Builder().cyl(0.62, 0.62, 0.18, 0, 0.12, 0, 0xc9a63a, 0, 0, 0, 12).cyl(0.48, 0.48, 0.2, 0, 0.13, 0, 0x7fa83a, 0, 0, 0, 10).box(0.2, 0.21, 0.5, 0, 0.14, 0, 0xe2c25a).mesh(),
+  coin_pile: () => { const b = new Builder(); for (let i = 0; i < 7; i++) { const a = i * 2.1, r = i ? 0.55 : 0; b.cyl(0.55, 0.55, 0.16, Math.cos(a) * r, 0.1 + (i % 3) * 0.17 + (i ? 0 : 0.35), Math.sin(a) * r, i % 2 ? 0xc9a63a : 0xb8962e, (i % 3) * 0.2, 0, (i % 2) * 0.25, 12).cyl(0.42, 0.42, 0.17, Math.cos(a) * r, 0.11 + (i % 3) * 0.17 + (i ? 0 : 0.35), Math.sin(a) * r, 0x7fa83a, (i % 3) * 0.2, 0, (i % 2) * 0.25, 10); } return b.mesh(); },
   bunny_foot: () => new Builder().rbox(0.5, 0.4, 1.1, 0, 0.2, 0, 0xf4f1ea, 0, 0, 0, 0.18).rbox(0.56, 0.3, 0.4, 0, 0.18, 0.45, 0xf7c6c0, 0, 0, 0, 0.14).torus(0.2, 0.05, 0, 0.3, -0.6, 0xe0b040, 0, 0, 0).mesh(),
   wolf_pelt: () => pelt(0x8d939b, 0x6d737b),
   alpha_pelt: () => pelt(0x3a3d45, 0x25272d, 1.15),

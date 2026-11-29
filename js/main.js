@@ -127,7 +127,7 @@ function wireFx() {
 }
 
 // ------------------------------------------------------------------ save / load (saved worlds, see worlds.js)
-function myInv() { return { hotbar: Me.hotbar, bag: Me.bag, stack: Me.stack, coins: Me.coins, sack: Me.sack, ammo: Me.ammo, mag: Me.mag, hp: Me.hp, hunger: Me.hunger, sel: Me.sel, battery: Me.battery, x: P.pos.x, z: P.pos.z, cls: Me.cls }; }
+function myInv() { return { hotbar: Me.hotbar, bag: Me.bag, stack: Me.stack, coins: Me.coins, buys: Me.buys, sack: Me.sack, ammo: Me.ammo, mag: Me.mag, hp: Me.hp, hunger: Me.hunger, sel: Me.sel, battery: Me.battery, x: P.pos.x, z: P.pos.z, cls: Me.cls }; }
 function saveGame(morning) {
   if (!G.started || !G.cfg || !G.cfg.id) return;
   if (G.over && !endless()) return;
@@ -136,7 +136,7 @@ function saveGame(morning) {
   w.snap.cfg = w.cfg;
   saveWorld(w, morning && isHost());
 }
-function restoreInv(m) { if (!m || !m.hotbar) return false; Object.assign(Me, { hotbar: m.hotbar.filter((h) => ITEMS[h]), bag: (m.bag || []).filter((h) => ITEMS[h]), stack: m.stack || {}, coins: m.coins || 0, sack: m.sack.filter((h) => ITEMS[h]), ammo: m.ammo || {}, mag: m.mag || {}, hp: Math.max(20, m.hp), hunger: Math.max(30, m.hunger), sel: m.sel || 0, battery: m.battery ?? 1 }); if (!Me.hotbar.length) inv.startKit();
+function restoreInv(m) { if (!m || !m.hotbar) return false; Object.assign(Me, { hotbar: m.hotbar.filter((h) => ITEMS[h]), bag: (m.bag || []).filter((h) => ITEMS[h]), stack: m.stack || {}, coins: m.coins || 0, buys: m.buys || {}, sack: m.sack.filter((h) => ITEMS[h]), ammo: m.ammo || {}, mag: m.mag || {}, hp: Math.max(20, m.hp), hunger: Math.max(30, m.hunger), sel: m.sel || 0, battery: m.battery ?? 1 }); if (!Me.hotbar.length) inv.startKit();
   { const seen = {}, out = []; for (const h of Me.hotbar) { if (inv.stackable(h)) { if (seen[h]) { Me.stack[h] = (Me.stack[h] || 1) + 1; continue; } seen[h] = 1; if (!Me.stack[h]) Me.stack[h] = 1; } out.push(h); } Me.hotbar = out.slice(0, inv.HOT_MAX); Me.bag = [...out.slice(inv.HOT_MAX), ...Me.bag]; }
   bus.emit('inv'); return true; }
 

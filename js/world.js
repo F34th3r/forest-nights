@@ -1,13 +1,14 @@
 // Procedural forest: deterministic from a seed so every player builds the same world.
 import { THREE, mat, tex, vcMat, leafMat } from './gfx.js';
 import { patchFireLight } from './shaders.js';
+import { Avatar } from './avatar.js';
 import { C, KIDS, TREEK } from './config.js';
 import { mulberry32, fbm, dist, clamp, TAU } from './util.js';
 import * as phys from './phys.js';
 import * as P from './props.js';
 
 export const W = {
-  seed: 1, trees: [], chunks: new Map(), clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [],
+  seed: 1, trees: [], chunks: new Map(), clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], shops: [],
   stronghold: null, trader: null, fogR: C.FOG_R[1], fogShown: C.FOG_R[1], scene: null,
 };
 const CH = 128;
@@ -35,7 +36,7 @@ export const loc = (s, lx, lz) => ({ x: s.x + lx * Math.cos(s.ry) + lz * Math.si
 export function generate(seed, cfg = {}) {
   const treeK = TREEK[cfg.trees ?? 1];
   const rng = mulberry32(seed);
-  Object.assign(W, { seed, trees: [], clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], stronghold: null });
+  Object.assign(W, { seed, trees: [], clear: [], cabins: [], chests: [], bushes: [], ponds: [], cages: [], cultCamps: [], ruins: [], barns: [], sheds: [], towers: [], wells: [], shops: [], stronghold: null });
   W.chunks = new Map();
   W.clear.push({ x: 0, z: 0, r: C.CAMP_R });
   let chestId = 0;
@@ -63,6 +64,18 @@ export function generate(seed, cfg = {}) {
   for (const [a, b] of [[64, 100], [120, 175], [190, 260], [280, 360], [380, 470], [490, 610]]) { const p = place(rng, a, b, 12); if (!p) continue; const s = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) * 1.6 }; W.sheds.push(s); if (a > 100) { const cp = loc(s, 4.5, 1.5); chest(cp.x, cp.z, a < 270 ? 'common' : 'good', s.ry); } }
   for (const [a, b] of [[112, 170], [200, 262], [290, 360], [390, 475], [500, 610]]) { const p = place(rng, a, b, 9); if (!p) continue; const s = { x: p.x, z: p.z, ry: rng() * TAU }; W.towers.push(s); chest(p.x, p.z, a < 270 ? 'good' : 'gold', s.ry); }
   for (const [a, b] of [[60, 100], [130, 175], [200, 262], [290, 360], [390, 475], [500, 610]]) { const p = place(rng, a, b, 6); if (p) W.wells.push({ x: p.x, z: p.z, ry: rng() * TAU }); }
+  // --- newer worlds (gen 2): markets, more cabins, sheds and barns
+  if ((cfg.gen || 1) >= 2) {
+    for (const [a, b] of [[130, 200], [300, 390], [460, 560]]) { const p = place(rng, a, b, 16); if (p) W.shops.push({ kind: 'market', x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) * 0.6 }); }
+    for (const [a, b] of [[80, 120], [140, 200], [210, 280], [300, 370], [400, 480], [520, 610]]) {
+      const p = place(rng, a, b, 19); if (!p) continue; const c = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) * 1.2, v: W.cabins.length };
+      W.cabins.push(c); const cp = loc(c, -5.5 + rng() * 2, -4.5); chest(cp.x, cp.z, a < 150 ? 'common' : a < 300 ? 'good' : (rng() < 0.4 ? 'gold' : 'good'), c.ry);
+    }
+    for (const [a, b] of [[100, 160], [230, 300], [330, 420]]) { const p = place(rng, a, b, 12); if (!p) continue; const s2 = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) * 1.6 }; W.sheds.push(s2); const cp = loc(s2, 4.5, 1.5); chest(cp.x, cp.z, 'good', s2.ry); }
+    for (const [a, b] of [[260, 340], [420, 520]]) { const p = place(rng, a, b, 24); if (!p) continue; const s2 = { x: p.x, z: p.z, ry: Math.atan2(-p.x, -p.z) + (rng() - 0.5) }; W.barns.push(s2); const cp = loc(s2, 9, -7); chest(cp.x, cp.z, 'gold', s2.ry); }
+  }
+  // the tool trader always stands at the camp edge (inside the camp clearing, so older worlds keep their layout)
+  W.shops.unshift({ kind: 'tools', x: 3, z: -42, ry: Math.atan2(-3, 42) });
   // --- cultist camps
   for (const [a, b] of [[150, 200], [230, 290], [300, 360], [370, 440], [450, 520], [540, 610], [400, 600]]) {
     const p = place(rng, a, b, 24); if (!p) continue;
@@ -150,6 +163,13 @@ export function buildWorld(scene) {
     const m = add(P.makeShed(), s), { W: w, D: d } = m.userData.size;
     const wl = (lx, lz, ww, dd) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, 8.5); };
     wl(0, -d / 2, w, 0.6); wl(-w / 2, 0, 0.6, d); wl(w / 2, 0, 0.6, d); wl(-1, -3.6, 9, 2.6);
+  }
+  W.npcs = [];
+  for (const s of W.shops) {
+    const m = P.makeShop(s.kind); m.position.set(s.x, 0, s.z); m.rotation.y = s.ry; if (s.kind === 'tools') scene.add(m); else addStatic(m, s.x, s.z);
+    const wl = (lx, lz, ww, dd, h = 9) => { const q = loc(s, lx, lz); phys.addBox(q.x, q.z, ww, dd, s.ry, h); };
+    wl(0, -4.8, 13, 0.6); wl(-6.3, 0, 0.6, 9.6); wl(6.3, 0, 0.6, 9.6); wl(0, 2.6, 11, 1.6, 2.8);
+    const av = new Avatar(s.kind === 'market' ? 'n' : 'm'); const q = loc(s, 0, -1); av.root.position.set(q.x, 0.4, q.z); av.root.rotation.y = s.ry; scene.add(av.root); W.npcs.push(av);
   }
   for (const s of W.towers) { add(P.makeWatchtower(), s); for (const [lx, lz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) { const q = loc(s, lx, lz); phys.addCircle(q.x, q.z, 0.7, 30, { cam: false }); } }
   for (const s of W.wells) { add(P.makeWell(), s); phys.addCircle(s.x, s.z, 3.6, 3.4, { cam: false }); }

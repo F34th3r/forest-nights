@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#101418">
 <link rel="icon" href="assets/img/icon.png">
 <link rel="apple-touch-icon" href="assets/img/icon.png">
-<link rel="stylesheet" href="style.aa22014c9d.css">
+<link rel="stylesheet" href="style.d4d7d4d002.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -47,6 +47,7 @@
   <div id="sackStrip" class="hidden"></div>
   <div id="hotbar"></div>
   <div id="gems"><span class="gemIcon"></span><b id="gemCount">0</b></div>
+  <div id="coinHud"><span class="coinIcon"></span><b id="coinCount">0</b></div>
   <div id="crosshair" class="hidden"></div>
   <div id="downed" class="hidden"><h2>You are down</h2><p id="downedText">A teammate can revive you with a Bandage or MedKit.</p><button id="btnFreeRevive" class="btn green pe">Use free revive</button><p id="freeReviveInfo"></p></div>
   <div id="placeBar" class="hidden"><span id="placeName"></span><button id="btnPlace" class="btn green">Place</button><button id="btnRotate" class="btn">Rotate</button><button id="btnCancelPlace" class="btn red">Cancel</button></div>
@@ -82,6 +83,7 @@
     <div id="invInfo"><span id="invInfoText">Tap an item, then tap another slot to move it.</span><button id="invDrop" class="btn red">Drop</button></div>
   </div>
 </div>
+<div id="shopPanel" class="overlay hidden"><div class="panel"><div class="panelHead"><h2 id="shopTitle">Shop</h2><span id="shopCoins" class="coins"></span><button class="xbtn small" data-close="shopPanel">X</button></div><p class="sub">Pay with Mossy Coins. Cultists, wolves and chests drop them.</p><div id="shopList"></div></div></div>
 <div id="tradePanel" class="overlay hidden">
   <div class="panel"><div class="panelHead"><h2>Pelt Trader</h2><button class="xbtn small" data-close="tradePanel">X</button></div><p class="sub">He swaps pelts from your sack for gear. Back again in a few days.</p><div id="tradeList"></div></div>
 </div>
@@ -156,6 +158,6 @@
 <div id="loading"><div id="loadBox"><div class="l1">EMBERWOOD</div><div id="loadTrack"><i id="loadFill"></i></div><div id="loadText">Lighting the fire...</div></div></div>
 <div id="rotate"><div>Turn your phone sideways</div></div>
 <script src="lib/peerjs.min.js?v=1.5.5"></script>
-<script type="module" src="app.d9e04434fd.js"></script>
+<script type="module" src="app.02ec73952e.js"></script>
 </body>
 </html>

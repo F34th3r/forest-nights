@@ -310,6 +310,25 @@ export function makeWell() {
   b.box(4.4, 0.4, 5, -1.8, 8.4, 0, 0x8a3b2a, 0, 0, 0.6).box(4.4, 0.4, 5, 1.8, 8.4, 0, 0x8a3b2a, 0, 0, -0.6).cyl(0.06, 0.06, 2.4, 0, 5, 0, 0xe8e2d8, 0, 0, 0, 4).cyl(0.7, 0.55, 1.1, 0, 3.4, 0, 0x7a4f2b, 0, 0, 0, 8);
   return b.mesh();
 }
+export function makeShop(kind) {
+  const g = new THREE.Group(), b = new Builder(), WD = 0x8a5a34, WL = 0xb98450, A = kind === 'market' ? 0x3f9a4a : 0xc9402e;
+  b.box(13, 0.4, 10, 0, 0.2, 0, 0x7a5a3c).box(13, 8, 0.5, 0, 4, -4.8, WD).box(0.5, 8, 9.6, -6.3, 4, 0, WL).box(0.5, 8, 9.6, 6.3, 4, 0, WL);
+  b.box(14, 0.4, 11.4, 0, 8.4, 0.4, 0x6e4126, 0.12);
+  for (let i = 0; i < 7; i++) b.box(2.0, 0.12, 3.6, -6 + i * 2.0, 7.6, 5.6, i % 2 ? 0xf4f1ea : A, 0.42);           // striped awning
+  b.box(0.35, 7.6, 0.35, -6.3, 3.8, 6.8, WD).box(0.35, 7.6, 0.35, 6.3, 3.8, 6.8, WD);
+  b.rbox(11, 2.6, 1.6, 0, 1.3, 2.6, WL, 0, 0, 0, 0.1).box(11.4, 0.3, 2.0, 0, 2.7, 2.6, 0x6e4126);                      // counter
+  for (let i = 0; i < 3; i++) b.box(11.6, 0.3, 1.4, 0, 2.2 + i * 1.8, -3.9, 0x6e4126);                               // back shelves
+  const goods = kind === 'market' ? [0xf08a2e, 0xd9304a, 0x6fb04a, 0xc9a36b, 0x8a4a26] : [0xf3f3f1, 0xd9402e, 0xc98a3a, 0x4f7a3a, 0x5b6068];
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 6; k++) b.rbox(0.9, 0.8, 0.8, -4.6 + k * 1.85, 2.8 + i * 1.8, -3.9, goods[(i + k) % 5], 0, k * 0.4, 0, 0.12);
+  for (let k = 0; k < 4; k++) b.rbox(1.0, 0.7, 0.8, -3.6 + k * 2.4, 3.2, 2.5, goods[(k + 2) % 5], 0, k * 0.5, 0, 0.12);
+  b.box(6.4, 1.8, 0.3, 0, 9.9, 5.9, 0x5a3520).box(0.3, 2.2, 0.3, -2.6, 9.2, 5.9, 0x5a3520).box(0.3, 2.2, 0.3, 2.6, 9.2, 5.9, 0x5a3520);
+  g.add(b.mesh());
+  const c = document.createElement('canvas'); c.width = 256; c.height = 72; const k2 = c.getContext('2d');
+  k2.fillStyle = '#7a4a2c'; k2.fillRect(0, 0, 256, 72); k2.font = "400 46px 'Patrick Hand', cursive"; k2.textAlign = 'center'; k2.textBaseline = 'middle'; k2.fillStyle = '#ffe2a8'; k2.fillText(kind === 'market' ? 'MARKET' : 'TOOLS', 128, 38);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), new THREE.MeshLambertMaterial({ map: t })); sign.position.set(0, 9.9, 6.07); g.add(sign);
+  return g;
+}
 export function makeRuin() {
   const b = new Builder();
   b.box(10, 5, 1.2, 0, 2.5, -4, 0x8f8a8a).box(1.2, 3.4, 8, -5, 1.7, 0, 0x9c9797).box(4, 2, 1.2, 4, 1, 4, 0x8f8a8a).box(1.6, 7, 1.6, 5.5, 3.5, -4, 0xa7a2a2).box(2.4, 0.9, 1.6, 1, 0.45, 1, 0x9c9797, 0, 0.5).box(1.6, 0.8, 1.2, -2, 0.4, 3, 0x8f8a8a, 0, 1.1);

@@ -15,7 +15,7 @@ export function resetState(seed, role = 'solo') {
     nextId: 1, over: false, won: false, traderDay: false, pot: [], strongholdClear: false, campsCleared: {},
   });
   Object.assign(Me, {
-    hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], bag: [], stack: {}, coins: 0, sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,
+    hp: C.HP, hunger: C.HUNGER * 0.72, hotbar: [], bag: [], stack: {}, coins: 0, buys: {}, sel: 0, sack: [], ammo: {}, mag: {}, battery: 1, lightOn: false, down: false,
     cls: Me.cls || 'camper', skin: Me.skin || 'a', name: Me.name || 'Camper', diamonds: Me.diamonds || 0,
     useCd: 0, reloadT: 0, placing: null, healT: 0, invuln: 0, dmgFlash: 0, stats: { chopped: 0, kills: 0 },
   });

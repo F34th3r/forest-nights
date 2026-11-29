@@ -1,6 +1,6 @@
 // Local player gameplay: inventory, tool use, interaction prompts, survival stats, build placement.
 import { THREE } from './gfx.js';
-import { C, ITEMS, CHESTS, CLASSES, KIDS, RECIPES, ENEMIES, HUNGERK } from './config.js';
+import { C, ITEMS, CHESTS, CLASSES, KIDS, RECIPES, ENEMIES, HUNGERK, SHOPS } from './config.js';
 import { G, Me, bus, toast, saveProfile, later, diff } from './state.js';
 import { act, stations, fx } from './logic.js';
 import { P, camera } from './player.js';
@@ -14,6 +14,7 @@ import { sfx } from './audio.js';
 
 let scene;
 export const cls = () => CLASSES.find((c) => c.id === Me.cls) || CLASSES[0];
+export const maxHp = () => Math.round(C.HP * (cls().hp || 1));
 export const held = () => Me.hotbar[Me.sel] || null;
 export const heldDef = () => ITEMS[held()] || null;
 export const sackItem = () => Me.hotbar.find((h) => ITEMS[h].kind === 'sack');
@@ -68,7 +69,7 @@ function addItem(t) {
   const d = ITEMS[t]; if (!d) return;
   if (d.kind === 'ammo') { Me.ammo[t] = (Me.ammo[t] || 0) + d.n; sfx('pickup', 0.6); toast(`+${d.n} ${d.name}`); changed(); return; }
   if (d.diamond) { Me.diamonds++; saveProfile(); sfx('gem'); bus.emit('gems', 1); return; }
-  if (d.coin) { Me.coins = (Me.coins || 0) + (d.n || 1); sfx('pickup', 0.6, 1.4); changed(); return; }
+  if (d.coin) { const n = (d.n || 1) * (cls().coins || 1); Me.coins = (Me.coins || 0) + n; sfx('pickup', 0.6, 1.4); toast(`+${n} Mossy Coin${n > 1 ? 's' : ''}`, 'gold'); changed(); return; }
   if (d.hot) {
     if (d.kind === 'sack') { const cur = sackItem(); if (cur) { if (ITEMS[cur].cap >= d.cap) { act({ a: 'drop', t }); toast('You already carry a bigger sack'); return; } Me.hotbar[Me.hotbar.indexOf(cur)] = t; act({ a: 'drop', t: cur }); } else Me.hotbar.unshift(t); toast(`${d.name}: holds ${d.cap + (cls().sack || 0)} items`, 'good'); }
     else if (d.kind === 'tool' && d.tier < 3) { // axes replace weaker axes
@@ -88,7 +89,7 @@ function addItem(t) {
 }
 export function eat(t) {
   const d = ITEMS[t]; if (!d || !d.food) return;
-  Me.hunger = Math.min(C.HUNGER, Me.hunger + d.food); if (d.hp) Me.hp = Math.min(C.HP, Me.hp + d.hp);
+  Me.hunger = Math.min(C.HUNGER, Me.hunger + d.food * (cls().foodK || 1)); const hh = (d.hp || 0) + (cls().foodHeal || 0); if (hh) Me.hp = Math.min(maxHp(), Me.hp + hh);
   sfx('eat', 0.8); bus.emit('mySwing', 'use', 0.5); bus.emit('ate', t);
   if (d.raw) toast('Raw... cooking it next to the fire fills you up far more.');
 }
@@ -148,7 +149,7 @@ export function scanTargets() {
     const d = dist(px, pz, it.x, it.z); if (d > R) continue;
     const def = ITEMS[it.t], acts = [];
     if (def.food && !def.hot) { acts.push({ label: 'Eat', fn: () => act({ a: 'pick', id: it.id, mode: 'eat' }) }); acts.push({ label: 'Store', fn: () => pick(it) }); }
-    else acts.push({ label: def.hot || def.kind === 'ammo' || def.diamond ? 'Take' : 'Store', fn: () => pick(it) });
+    else acts.push({ label: def.hot || def.kind === 'ammo' || def.diamond || def.coin ? 'Take' : 'Store', fn: () => pick(it) });
     out.push({ key: 'i' + it.id, x: it.x, y: 1.2, z: it.z, d, name: def.name, acts, item: true });
   }
   // campfire
@@ -178,6 +179,7 @@ export function scanTargets() {
     if (d < 70 && !G.kidFound[cg.id]) act({ a: 'found', id: cg.id });
     if (G.kids[cg.id] === 0) push('k' + cg.id, cg.x, 4, cg.z, cg.def.name, [{ label: 'Free', fn: () => startProgress('k' + cg.id, 2.5, () => act({ a: 'cage', id: cg.id }), { x: cg.x, y: 5, z: cg.z }) }], 12);
   }
+  W.shops.forEach((s, i) => { const q = { x: s.x + Math.sin(s.ry) * 6, z: s.z + Math.cos(s.ry) * 6 }; push('shop' + i, q.x, 4, q.z, SHOPS[s.kind].name, [{ label: 'Shop', fn: () => bus.emit('openShop', i) }], 12); });
   if (G.traderDay && W.trader) push('trader', W.trader.x, 4, W.trader.z, 'Pelt Trader', [{ label: 'Trade', fn: () => bus.emit('openTrade') }], 15);
   // builds
   for (const b of G.builds.values()) {
@@ -192,7 +194,7 @@ export function scanTargets() {
   }
   return out;
 }
-function pick(it) { const def = ITEMS[it.t]; if (!def.hot && def.kind !== 'ammo' && !def.diamond && Me.sack.length >= sackCap()) { toast('Sack is full', 'bad'); return; } act({ a: 'pick', id: it.id }); bus.emit('mySwing', 'use', 0.25); }
+function pick(it) { const def = ITEMS[it.t]; if (!def.hot && def.kind !== 'ammo' && !def.diamond && !def.coin && Me.sack.length >= sackCap()) { toast('Sack is full', 'bad'); return; } act({ a: 'pick', id: it.id }); bus.emit('mySwing', 'use', 0.25); }
 
 let targets = [], best = null, scanT = 0;
 export const getBest = () => best;
@@ -268,7 +270,7 @@ function fire(d, id) {
     let dx = a.dx, dy = a.dy, dz = a.dz;
     if (d.spread) { dx += (Math.random() - 0.5) * d.spread * 2; dy += (Math.random() - 0.5) * d.spread; dz += (Math.random() - 0.5) * d.spread * 2; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; }
     const r = rayHitEnt(a.o, dx, dy, dz, d.range);
-    if (r.hit) hits.set(r.hit, (hits.get(r.hit) || 0) + d.dmg);
+    if (r.hit) hits.set(r.hit, (hits.get(r.hit) || 0) + d.dmg * (cls().ranged || 1));
     lines.push([+(a.o.x + dx * r.t).toFixed(1), +(a.o.y + dy * r.t).toFixed(1), +(a.o.z + dz * r.t).toFixed(1)]);
   }
   for (const [e, dmg] of hits) act({ a: 'hit', id: e.id, dmg, kx: a.dx, kz: a.dz });
@@ -299,13 +301,14 @@ export function usePrimary(pressed) {
       bus.emit('mySwing', kind, dur); if (!d.auto) sfx('swing', 0.5, d.cd > 0.8 ? 0.7 : 1); else sfx('grind', 0.25, 2.2);
       later(d.auto ? 0 : dur * 0.42, () => {
         if (Me.down) return;
-        if (mt.length) { for (const m of mt) { if (m.e.st === ST.DEAD) continue; act({ a: 'hit', id: m.e.id, dmg: d.dmg, kx: m.dx / (m.d || 1), kz: m.dz / (m.d || 1) }); } P.shake = Math.max(P.shake, 0.35); }
+        if (mt.length) { const c = cls(), md = Math.round(d.dmg * (c.melee || 1) * (c.rage && Me.hp < maxHp() * 0.4 ? c.rage : 1)); for (const m of mt) { if (m.e.st === ST.DEAD) continue; if (c.lifesteal && !ENEMIES[m.e.t]?.immortal) Me.hp = Math.min(maxHp(), Me.hp + md * c.lifesteal); act({ a: 'hit', id: m.e.id, dmg: md, kx: m.dx / (m.d || 1), kz: m.dz / (m.d || 1) }); } P.shake = Math.max(P.shake, 0.35); }
         else if (tree && tree.alive) { act({ a: 'chop', i: tree.i, dmg: d.tree }); Me.stats.chopped++; }
         else if (ptree) act({ a: 'chop', b: ptree.id, dmg: d.tree });
       });
       break;
     }
     case 'gun': {
+      if (cls().noGuns) { toast('Brawlers do not use guns', 'bad'); Me.useCd = 0.6; return; }
       if (Me.reloadT > 0) return;
       if ((Me.mag[id] || 0) <= 0) { reload(); return; }
       Me.mag[id]--; Me.useCd = d.cd; fire(d, id); bus.emit('mySwing', 'shoot', 0.25);
@@ -314,7 +317,7 @@ export function usePrimary(pressed) {
     }
     case 'throw': Me.useCd = d.cd; bus.emit('mySwing', 'throw', 0.3); later(0.11, () => fire(d, id)); break;
     case 'light': if (!pressed) return; Me.useCd = 0.2; if (Me.battery <= 0.02) { toast('Battery is empty. It recharges while switched off.', 'bad'); return; } Me.lightOn = !Me.lightOn; sfx('flash'); changed(); break;
-    case 'heal': if (!pressed) return; if (Me.hp >= C.HP) { toast('You are at full health'); Me.useCd = 0.4; return; } Me.healT = d.use * (cls().heal || 1); Me.healId = id; bus.emit('mySwing', 'use', Me.healT); break;
+    case 'heal': if (!pressed) return; if (Me.hp >= maxHp()) { toast('You are at full health'); Me.useCd = 0.4; return; } Me.healT = d.use * (cls().heal || 1); Me.healId = id; bus.emit('mySwing', 'use', Me.healT); break;
     case 'food': if (!pressed) return; Me.useCd = 0.5; takeOne(id); eat(id); changed(); break;
     case 'sack': if (pressed && input.touch) { /* nothing: tapping items stores them */ } break;
     case 'armor': if (pressed) { toast(`${d.name} is worn while it sits in your hotbar.`); Me.useCd = 0.6; } break;
@@ -324,7 +327,7 @@ export function reload() {
   const id = held(), d = heldDef(); if (!d || d.kind !== 'gun' || Me.reloadT > 0) return;
   if ((Me.mag[id] || 0) >= d.mag) return;
   if (!(Me.ammo[d.ammo] > 0)) { toast(`Out of ${ITEMS[d.ammo].name}`, 'bad'); sfx('click'); Me.useCd = 0.4; return; }
-  Me.reloadT = d.reload; Me.reloadId = id; sfx('reload', 0.8); changed();
+  Me.reloadT = d.reload * (cls().reload || 1); Me.reloadId = id; sfx('reload', 0.8); changed();
 }
 
 // ------------------------------------------------------------------ per-frame survival + timers
@@ -335,15 +338,15 @@ export function updateInv(dt) {
   const d = heldDef();
   // reload / heal timers
   if (Me.reloadT > 0) { if (held() !== Me.reloadId) Me.reloadT = 0; else { Me.reloadT -= dt; if (Me.reloadT <= 0) { const g = ITEMS[Me.reloadId], need = g.mag - (Me.mag[Me.reloadId] || 0), n = Math.min(need, Me.ammo[g.ammo] || 0); Me.mag[Me.reloadId] = (Me.mag[Me.reloadId] || 0) + n; Me.ammo[g.ammo] -= n; sfx('click'); changed(); } } }
-  if (Me.healT > 0) { if (held() !== Me.healId || Me.down) Me.healT = 0; else { Me.healT -= dt; if (Me.healT <= 0) { Me.hp = Math.min(C.HP, Me.hp + ITEMS[Me.healId].heal); takeOne(Me.healId); sfx('revive', 0.7); changed(); } } }
+  if (Me.healT > 0) { if (held() !== Me.healId || Me.down) Me.healT = 0; else { Me.healT -= dt; if (Me.healT <= 0) { Me.hp = Math.min(maxHp(), Me.hp + ITEMS[Me.healId].heal * (cls().healAmt || 1)); takeOne(Me.healId); sfx('revive', 0.7); changed(); } } }
   // flashlight battery
   if (Me.lightOn && d && d.kind === 'light') { Me.battery -= dt / d.battery; if (Me.battery <= 0) { Me.battery = 0; Me.lightOn = false; sfx('flash'); toast('Flashlight battery died', 'bad'); changed(); } }
   else Me.battery = Math.min(1, Me.battery + dt / 70);
   if (!Me.down && G.started) {
     Me.hunger = Math.max(0, Me.hunger - C.HUNGER_DRAIN * (cls().hunger || 1) * (P.sprinting ? 1.35 : 1) * diff().hunger * HUNGERK[G.cfg.hunger ?? 2] * dt);
     if (Me.hunger <= 0) { Me.hp -= C.STARVE_DPS * dt; Me.dmgFlash = Math.max(Me.dmgFlash, 0.35); if (Me.hp <= 0) { Me.hp = 0; Me.down = true; sfx('downed'); bus.emit('down'); toast('You starved.', 'bad'); } }
-    else if (Me.lastHurt > 4 && Me.hp < C.HP && Me.hunger > C.HUNGER * 0.2) Me.hp = Math.min(C.HP, Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? 2 : 1) * dt);
-    P.speedMul = Me.hunger <= 0 ? 0.75 : 1;
+    else if (Me.lastHurt > 4 && Me.hp < maxHp() && Me.hunger > C.HUNGER * 0.2) Me.hp = Math.min(maxHp(), Me.hp + C.REGEN * (inLight(P.pos.x, P.pos.z) ? 2 : 1) * dt);
+    P.speedMul = (Me.hunger <= 0 ? 0.75 : 1) * (cls().speed || 1) * (G.night && cls().nightSpeed ? cls().nightSpeed : 1);
   }
   // footsteps + landing
   if (P.onGround && P.speed > 3 && !Me.down) { stepT -= dt * (P.speed / 16); if (stepT <= 0) { stepT = 0.29; sfx('step', 0.22, 1.5 + Math.random() * 0.3); } }
@@ -377,4 +380,12 @@ export function useFreeRevive() {
   if (!Me.down || freeReviveLeft() > 0) return false;
   Me.freeReviveAt = Date.now(); saveProfile();
   act({ a: 'selfRevive' }); return true;
+}
+
+// ------------------------------------------------------------------ mossy-coin shops
+export const priceOf = (it) => it.p + (it.inc || 0) * ((Me.buys || {})[it.t] || 0);
+export function buy(shopIdx, it) {
+  const pr = priceOf(it); if ((Me.coins || 0) < pr) { toast('Not enough Mossy Coins', 'bad'); sfx('click'); return false; }
+  Me.coins -= pr; Me.buys = Me.buys || {}; Me.buys[it.t] = (Me.buys[it.t] || 0) + 1;
+  act({ a: 'buy', shop: shopIdx, t: it.t }); sfx('pickup', 0.8, 1.2); changed(); return true;
 }

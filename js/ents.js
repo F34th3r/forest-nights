@@ -2,7 +2,7 @@
 import { THREE, Builder, cloneGLB, clipOf, tintModel, tex } from './gfx.js';
 import { Avatar } from './avatar.js';
 import { heldModel } from './items3d.js';
-import { C, ENEMIES, KIDS, ANIMK } from './config.js';
+import { C, ENEMIES, KIDS, ANIMK, CLASSES } from './config.js';
 import { G, bus, isHost, later, diff } from './state.js';
 import { W, inPond } from './world.js';
 import * as phys from './phys.js';
@@ -252,7 +252,8 @@ function canSee(e, p) {
   if (p.down || inLight(p.x, p.z)) return false;
   const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
   if (d < STALK.hear) return true;
-  const range = (p.lightOn ? STALK.sightLit : STALK.sight) * [0.8, 1, 1.15, 1.3][(G.cfg && G.cfg.diff) ?? 1];
+  const pc = CLASSES.find((c) => c.id === p.cls) || {};
+  const range = (p.lightOn ? STALK.sightLit : STALK.sight) * (pc.stealth && (G.night || pc.id !== 'nightcrawler') ? pc.stealth : 1) * [0.8, 1, 1.15, 1.3][(G.cfg && G.cfg.diff) ?? 1];
   if (d > range) return false;
   if ((dx * Math.sin(e.ry) + dz * Math.cos(e.ry)) / (d || 1) < (e.mode === 'search' ? -0.2 : STALK.fov)) return false;
   return phys.lineClear(e.x, 6, e.z, p.x, 3.5, p.z);

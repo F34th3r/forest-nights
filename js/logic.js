@@ -148,6 +148,7 @@ function grind(t) {
   if (def.wood) b.wood += def.wood; else if (def.scrap) b.scrap += def.scrap; else if (def.gem) b.gems += 1; else if (def.fgem) b.fgems += 1; else return false;
   emit({ e: 'bench', b, ground: 1 }); return true;
 }
+export function costFor(r, clsId) { const pc = CLASSES.find((c) => c.id === clsId) || {}, d = pc.discount; if (!d || !(d.all || d.ids.includes(r.id))) return r; const o = { ...r }; for (const k of ['w', 's']) if (o[k]) o[k] = Math.max(1, Math.round(o[k] * d.k)); return o; }
 const canPay = (c, b = G.bench) => (b.wood >= (c.w || 0)) && (b.scrap >= (c.s || 0)) && (b.gems >= (c.g || 0)) && (b.fgems >= (c.f || 0));
 const pay = (c) => ({ ...G.bench, wood: G.bench.wood - (c.w || 0), scrap: G.bench.scrap - (c.s || 0), gems: G.bench.gems - (c.g || 0), fgems: G.bench.fgems - (c.f || 0) });
 export { canPay };
@@ -172,7 +173,7 @@ export function handle(pid, a) {
     case 'grind': grind(a.t); break;
     case 'benchUp': { const c = BENCH_UP[G.bench.tier]; if (c && canPay(c)) emit({ e: 'bench', b: { ...pay(c), tier: G.bench.tier + 1 }, tierUp: 1 }); break; }
     case 'craft': {
-      const r = RECIPES.find((x) => x.id === a.id); if (!r || r.tier > G.bench.tier || !canPay(r)) break;
+      const r0 = RECIPES.find((x) => x.id === a.id); if (!r0) break; const r = costFor(r0, p.cls); if (r.tier > G.bench.tier || !canPay(r)) break;
       if (r.once && (G.unlocked[r.id] || G.built[r.id] || G.pending?.[r.id])) break;
       emit({ e: 'bench', b: pay(r) });
       if (r.place) { (G.pending = G.pending || {})[r.id] = r.once ? pid : 0; emit({ e: 'grant', by: pid, id: r.id }); }
@@ -194,7 +195,7 @@ export function handle(pid, a) {
         emit({ e: 'treeFall', i: a.i, dx: dx / d, dz: dz / d, n: G.nights });
         const cls = CLASSES.find((c) => c.id === p.cls) || {};
         const logs = (t.big ? 7 : 3) + (cls.logs && rnd() < cls.logs ? 1 : 0), drops = Array(logs).fill('log');
-        if (rnd() < 0.3) drops.push('sapling'); if (rnd() < 0.06) drops.push('apple');
+        if (rnd() < 0.3) drops.push('sapling'); if (rnd() < 0.06 + (cls.apples || 0)) drops.push('apple');
         spawnItems(drops, t.x + dx / d * 5, t.z + dz / d * 5, 1.5, 6.5, 7);
       } else emit({ e: 'treeHit', i: a.i });
       break;
@@ -206,6 +207,7 @@ export function handle(pid, a) {
       emit({ e: 'chest', id: a.id });
       const def = CHESTS[c.tier], rng = mulberry32(G.seed * 7 + a.id * 131 + 5), n = def.n[0] + Math.floor(rng() * (def.n[1] - def.n[0] + 1)), loot = [];
       for (let i = 0; i < n; i++) loot.push(weighted(rng, def.loot));
+      const pc = CLASSES.find((c) => c.id === p.cls) || {}; if (pc.gamble) { const r = rnd(); if (r < 0.25) loot.pop(); else if (r > 0.5) { loot.push(weighted(rng, def.loot)); if (r > 0.85) loot.push(weighted(rng, def.loot)); } }
       if (a.id === 0 && !loot.includes('old_flashlight')) loot[0] = 'old_flashlight';
       later(0.35, () => spawnItems(loot, c.x, c.z, 4, 7, 3));
       break;
@@ -227,6 +229,7 @@ export function handle(pid, a) {
       });
       break;
     }
+    case 'buy': { const s = W.shops[a.shop]; if (s && ITEMS[a.t]) spawnItems([a.t], s.x + Math.sin(s.ry) * 8, s.z + Math.cos(s.ry) * 8, 0.5, 2.5, 3.5); break; }
     case 'bio': { const b = [...G.builds.values()].find((x) => x.t === 'biofuel_maker'); if (b) spawnItems(['biofuel'], b.x, b.z, 4, 5.5, 4); break; }
     case 'trade': { const tr = TRADES[a.i]; if (tr && G.traderDay) spawnItems([tr.get], W.trader.x + Math.sin(W.trader.ry) * 7, W.trader.z + Math.cos(W.trader.ry) * 7, 1, 3, 4); break; }
     case 'revive': { const q = G.players.get(a.pid); if (q && q.down) emit({ e: 'revive', pid: a.pid, hp: a.hp || 40 }); break; }
@@ -287,6 +290,7 @@ function startDay(fromNight, skipped) {
   // fallen players get back up at dawn
   for (const p of G.players.values()) if (p.down && !p.gone) emit({ e: 'revive', pid: p.id, hp: G.built.respawn_capsule ? 100 : 50, camp: 1 });
   // milestones
+  if (fromNight) { const b0 = day - daysPerNight(); let fives = 0; for (let d2 = b0 + 1; d2 <= day; d2++) if (d2 % 5 === 0) fives++; if (fives) emit({ e: 'gems', n: fives }); }
   if (fromNight) { const before = day - daysPerNight(); for (const m of [10, 25, 50, 75]) if (before < m && day >= m) emit({ e: 'gems', n: m >= 50 ? 5 : 3 }); if (before < C.GOAL_DAY && day >= C.GOAL_DAY && !endless()) { emit({ e: 'gems', n: 20 }); emit({ e: 'win' }); } }
   bus.emit('autosave');
 }
@@ -298,7 +302,8 @@ export function initLogic(sc) {
     emit,
     hurt(pid, dmg, kind, sx, sz) { emit({ e: 'hurt', pid, dmg: kind === 'stalker' ? dmg : Math.round(dmg * diff().dmg * 10) / 10, kind, sx, sz }); },
     loot(e) {
-      const def = ENEMIES[e.t], drops = []; for (const [t, ch] of def.drops || []) if (rnd() < ch) drops.push(t);
+      const def = ENEMIES[e.t], drops = [], killer = CLASSES.find((c) => c.id === (G.players.get(e.tgt) || {}).cls) || {};
+      for (const [t, ch] of def.drops || []) if (rnd() < ch + (ITEMS[t] && ITEMS[t].kind === 'pelt' ? killer.pelts || 0 : 0)) drops.push(t);
       if (def.human && rnd() < 0.05) drops.push('diamond');
       if (drops.length) later(0.5, () => spawnItems(drops, e.x, e.z, 1, 3.5, 2));
     },
@@ -410,6 +415,7 @@ export function updateLogicVisuals(dt, t, cam) {
   for (const l of stations.lamps || []) l.material.opacity = G.night ? 0.85 : 0.25;
   if (stations.grindT > 0) stations.grindT -= dt; stations.grinder.userData.update(dt, stations.grindT > 0);
   for (const c of W.chests) if (c.openK > 0 && c.openK < 1) { c.openK = Math.min(1, c.openK + dt * 3); c.mesh.userData.setOpen(c.openK); }
+  for (const n of W.npcs || []) if (Math.hypot(n.root.position.x - cam.x, n.root.position.z - cam.z) < 120) n.update(dt, { speed: 0, onGround: true });
   for (const b of G.builds.values()) if (b.flame) { b.flame.userData.update(t); b.light.intensity = G.night ? 320 : 60; }
   // distance culling for loose items
   for (const it of G.items.values()) if (it.obj) it.obj.visible = Math.abs(it.x - cam.x) < 130 && Math.abs(it.z - cam.z) < 130 && Math.hypot(it.x, it.z) < W.fogShown + 2;
